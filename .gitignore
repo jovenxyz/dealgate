@@ -11,7 +11,8 @@ coverage/
 .env.*
 !.env.example
 
-# Local SQLite databases
+# Local dealgate data and SQLite databases
+.dealgate/
 *.db
 *.db-journal
 *.sqlite
