@@ -124,6 +124,8 @@ export interface AuditFilter {
   changeId?: number;
   /** Only entries after this one, for reading the log a page at a time. */
   afterId?: number;
+  /** Return the newest entries first, for showing the latest activity. */
+  newestFirst?: boolean;
   /** The most entries to return. Defaults to 100. */
   limit?: number;
 }
@@ -417,7 +419,7 @@ export class Store {
     }
 
     const sql = `SELECT * FROM audit_log ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""}
-                 ORDER BY id LIMIT ?`;
+                 ORDER BY id ${filter.newestFirst ? "DESC" : "ASC"} LIMIT ?`;
     const rows = this.#db.prepare(sql).all(...params, filter.limit ?? 100) as unknown as AuditRow[];
     return rows.map(toAuditEntry);
   }
