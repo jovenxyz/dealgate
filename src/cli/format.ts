@@ -1,5 +1,7 @@
-import type { Change, FieldValue } from "../change.js";
-import type { AuditEntry, ChangeStatus } from "../store/store.js";
+import type { FieldValue } from "../change.js";
+import type { AuditEntry } from "../store/store.js";
+
+export { describeChange, describeStatus } from "../text.js";
 
 /** "2026-12-01T09:00:01.000Z" → "2026-12-01 09:00 UTC". */
 export function formatTime(iso: string): string {
@@ -11,33 +13,6 @@ export function showValue(value: FieldValue | undefined): string {
   if (value === null || value === undefined || value === "") return "(empty)";
   const text = String(value);
   return text.length > 60 ? `${text.slice(0, 57)}...` : text;
-}
-
-/** "update deals 301", "create contacts", "delete contacts 104". */
-export function describeChange(change: Change, recordId: string | null): string {
-  if (change.action === "create") {
-    return recordId === null ? `create ${change.object}` : `create ${change.object} ${recordId}`;
-  }
-  return `${change.action} ${change.object} ${change.recordId}`;
-}
-
-export function describeStatus(status: ChangeStatus): string {
-  switch (status) {
-    case "pending":
-      return "waiting for approval";
-    case "applying":
-      return "being applied";
-    case "applied":
-      return "applied";
-    case "rejected":
-      return "rejected";
-    case "denied":
-      return "blocked by the rules";
-    case "failed":
-      return "failed";
-    case "undone":
-      return "undone";
-  }
 }
 
 /** A short summary of an audit entry's details for the log table. */

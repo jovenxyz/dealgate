@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Command, CommanderError } from "commander";
 import { CrmError } from "../crm/connector.js";
 import { DemoConnector } from "../crm/demo.js";
 import { GateError } from "../gate/gate.js";
+import { createMcpServer } from "../mcp/server.js";
 import { PolicyError } from "../policy/load.js";
 import { StoreError } from "../store/store.js";
 import {
@@ -39,6 +42,8 @@ export interface CliIo {
   username: string;
   /** The clock for timestamps. Tests pass a fixed one. */
   now?: () => Date;
+  /** How `dealgate mcp` talks to the agent. Defaults to stdio; tests pass an in-memory link. */
+  mcpTransport?: () => Transport;
 }
 
 const { version } = createRequire(import.meta.url)("../../package.json") as { version: string };
@@ -189,6 +194,14 @@ class Cli {
       .option("--limit <n>", "how many of the latest entries to show", "20")
       .option(...json)
       .action((_options, command: Command) => this.#log(command));
+
+    sub("mcp")
+      .description("run the MCP server that AI agents connect to (over stdio)")
+      .option(
+        "--agent <name>",
+        "the agent's name for the audit log (default: the name its app reports)",
+      )
+      .action((_options, command: Command) => this.#mcp(command));
 
     return program;
   }
@@ -499,6 +512,48 @@ class Cli {
       if (options.json) this.printJson(results);
     } finally {
       context.close();
+    }
+  }
+
+  async #mcp(command: Command): Promise<void> {
+    const { paths } = this.#options(command);
+    const agent = command.opts<{ agent?: string }>().agent?.trim();
+    if (agent === "") throw new CliError("--agent needs a name.");
+
+    // Check everything up front, so a problem shows here rather than as failing tool calls.
+    const policy = await readPolicy(paths);
+    if (policy.crm !== "demo") throw new CliError(noConnectorMessage(policy.crm));
+    const store = openStore(paths, this.#io.now);
+    let connector: DemoConnector | undefined;
+    try {
+      connector = DemoConnector.open(demoCrmPath(paths));
+      const server = createMcpServer({
+        readPolicy: () => readPolicy(paths),
+        store,
+        connector,
+        version,
+        ...(agent === undefined ? {} : { agent }),
+      });
+      const closed = new Promise<void>((resolve) => {
+        server.server.onclose = () => resolve();
+      });
+
+      let transport = this.#io.mcpTransport?.();
+      if (transport === undefined) {
+        transport = new StdioServerTransport();
+        // The stdio transport doesn't notice when the agent's app goes away, so close then.
+        process.stdin.once("end", () => void server.close());
+      }
+      await server.connect(transport);
+
+      // stdout carries the MCP messages, so status goes to stderr.
+      this.#io.stderr(
+        `dealgate MCP server is running for ${paths.dir} (CRM: ${policy.crm}). Waiting for an agent.\n`,
+      );
+      await closed;
+    } finally {
+      connector?.close();
+      store.close();
     }
   }
 

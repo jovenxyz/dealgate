@@ -1,6 +1,6 @@
 # 0016. The CLI, and a demo mode backed by a SQLite file
 
-- Status: Accepted (being implemented in step 9)
+- Status: Accepted
 - Date: 2026-11-30
 
 ## Context

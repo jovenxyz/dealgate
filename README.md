@@ -6,11 +6,11 @@
 
 dealgate sits between AI agents and your CRM. Every change an agent wants to make is checked against your rules, shown as a before/after diff, held for human approval when it's risky, and recorded so it can be undone.
 
-> **Status:** early development. Nothing is ready to use yet.
+> **Status:** early development. It works end to end with a made-up demo CRM; HubSpot support is next.
 
 ## Planned for v0.1
 
-- **One API for agents:** an MCP server and REST API, starting with HubSpot
+- **One way in for agents:** an MCP server for Claude Code, Claude Desktop and other MCP apps
 - **Policies:** a YAML file that says which objects and fields an agent may change
 - **Dry runs:** every write shows its diff before it happens
 - **Approvals:** risky writes wait for a person to approve them
@@ -32,10 +32,42 @@ People review and control changes with the `dealgate` command:
 | `dealgate reject <id>... [--note]` | Reject changes; nothing is written                                   |
 | `dealgate undo <id>...`            | Roll back applied changes                                            |
 | `dealgate log`                     | Show the audit log                                                   |
+| `dealgate mcp [--agent <name>]`    | Run the MCP server that agents connect to                            |
 
-Every command takes `--json` for scripts. `approve`, `reject` and `undo` record your username in the audit log; use `--as <name>` to give another name.
+Every command except `mcp` takes `--json` for scripts. `approve`, `reject` and `undo` record your username in the audit log; use `--as <name>` to give another name.
 
-`dealgate init --demo` sets up a made-up CRM with sample companies, contacts and deals, so you can try dealgate without a real CRM account. Agents will send changes through the MCP server, which is coming next; HubSpot support follows.
+`dealgate init --demo` sets up a made-up CRM with sample companies, contacts and deals, so you can try dealgate without a real CRM account. HubSpot support is next.
+
+## Connect an agent
+
+dealgate isn't on npm yet. Build it first with `pnpm install && pnpm build`, then set up a project, for example with the demo CRM:
+
+```sh
+node /path/to/dealgate/dist/cli/bin.js init --demo --dir /path/to/your-project
+```
+
+Then point your agent's app at `dealgate mcp`, using absolute paths.
+
+**Claude Code:**
+
+```sh
+claude mcp add dealgate -- node /path/to/dealgate/dist/cli/bin.js mcp --dir /path/to/your-project
+```
+
+**Claude Desktop**, in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "dealgate": {
+      "command": "node",
+      "args": ["/path/to/dealgate/dist/cli/bin.js", "mcp", "--dir", "/path/to/your-project"]
+    }
+  }
+}
+```
+
+The agent gets five tools: `get_rules`, `get_record`, `search_records`, `propose_changes` and `get_change_status`. It can read only the objects your rules file lists, and it can't approve, reject or undo anything. You do that with the commands above, and the audit log shows which agent asked for what.
 
 ## Development
 

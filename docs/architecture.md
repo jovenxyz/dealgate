@@ -6,9 +6,12 @@ are this way, see [`decisions/`](decisions/README.md).
 ## The big picture
 
 ```
- AI agent                       person (sales ops, manager)
-    │ propose changes                │ approve / reject / undo
-    ▼                                ▼
+ AI agent (Claude Code, …)            person (sales ops, manager)
+    │ MCP over stdio                      │ dealgate approve / reject / undo
+    ▼                                     ▼
+ MCP server (src/mcp)                  CLI (src/cli)
+    │ propose changes, read records       │
+    ▼                                     ▼
  ┌──────────────────────────── Gate (src/gate) ───────────────────────────┐
  │ read record ─► diff ─► check rules ─► apply / hold / block ─► audit    │
  └────┬──────────────┬─────────────────┬───────────────────────┬──────────┘
@@ -17,36 +20,42 @@ are this way, see [`decisions/`](decisions/README.md).
  (src/crm)                      (src/policy)             (src/store)
       │                                                  requests, changes,
       ▼                                                  snapshots, audit log
- CRM (fake in-memory today; demo file and HubSpot planned)
+ CRM: demo file today (.dealgate/demo-crm.db); HubSpot planned
 ```
 
-Everything is one npm package (see ADR 0005). Planned front ends sit on top of the gate:
-the CLI for people (step 9) and the MCP server for agents (step 10).
+Everything is one npm package (see ADR 0005). The CLI and the MCP server are thin front ends on
+the gate. They share one project folder (`dealgate.yaml` plus `.dealgate/`), so a change an agent
+proposes through MCP shows up in `dealgate pending`.
 
 ## Modules
 
 | Path                      | What it does                                                                                    |
 | ------------------------- | ----------------------------------------------------------------------------------------------- |
 | `src/change.ts`           | `Change` (create / update / delete) and `FieldValue` types.                                     |
+| `src/text.ts`             | Plain-language wording shared by the CLI and the MCP server.                                    |
 | `src/policy/schema.ts`    | Zod schema for `dealgate.yaml`; fills in defaults.                                              |
 | `src/policy/load.ts`      | `parsePolicy`, `loadPolicy`; `PolicyError` lists every problem with its location.               |
 | `src/policy/evaluate.ts`  | `evaluateChange`, `evaluateChanges`, `strictest`: allow / approve / deny with reasons.          |
 | `src/diff.ts`             | `diffChange` builds before/after per field and drops unchanged fields; `sameValue`.             |
 | `src/crm/connector.ts`    | `Connector` interface (`get`, `search`, `create`, `update`, `delete`), `CrmRecord`, `CrmError`. |
-| `src/crm/memory.ts`       | `MemoryConnector`: fake CRM in memory, stores values as text like HubSpot.                      |
+| `src/crm/memory.ts`       | `MemoryConnector`: fake CRM in memory, for tests.                                               |
+| `src/crm/demo.ts`         | `DemoConnector`: the same behaviour, kept in `.dealgate/demo-crm.db` (`crm: demo`).             |
+| `src/crm/values.ts`       | Stores values as text like HubSpot; orders record IDs. Shared by both fakes.                    |
 | `src/crm/demo-data.ts`    | `demoRecords()`: made-up companies, contacts, deals.                                            |
 | `src/store/sqlite.ts`     | `loadSqlite()`: loads `node:sqlite`, hiding only its experimental warning.                      |
 | `src/store/migrations.ts` | Numbered schema migrations, tracked in SQLite's `user_version`.                                 |
 | `src/store/store.ts`      | `Store`: requests, changes, snapshots, audit log; `StoreError`.                                 |
 | `src/gate/gate.ts`        | `Gate`: `propose`, `approve`, `reject`, `undo`; `GateError`.                                    |
+| `src/cli/run.ts`          | `runCli()`: the `dealgate` commands (commander).                                                |
+| `src/cli/context.ts`      | Finds the project's files and opens the rules, store, CRM and gate; `CliError`.                 |
+| `src/cli/format.ts`       | Tables, times and values for the terminal.                                                      |
+| `src/cli/templates.ts`    | The rules file `dealgate init` writes (same as `examples/dealgate.yaml`).                       |
+| `src/cli/bin.ts`          | The executable: real terminal, OS username.                                                     |
+| `src/mcp/server.ts`       | `createMcpServer()`: the five tools agents call.                                                |
+| `src/mcp/describe.ts`     | Plain-language summaries of the rules and of tool results, for the model.                       |
 | `src/index.ts`            | Public exports.                                                                                 |
 
-**Planned:**
-
-- `src/cli/`: the `dealgate` command (step 9)
-- a demo connector backed by `.dealgate/demo-crm.db` (step 9)
-- `src/mcp/`: the MCP server (step 10)
-- the HubSpot connector (step 11)
+**Planned:** the HubSpot connector (step 11).
 
 ## A request, step by step (`Gate.propose`)
 
@@ -107,6 +116,44 @@ never written twice. A change stuck in `applying` means a process stopped partwa
 Acting on a change in the wrong status throws `GateError` (`wrong_status`) with a plain message,
 for example "Change 1 is already applied, so it can't be approved."
 
+## The CLI (`src/cli`)
+
+Commands: `init [--demo]`, `check`, `pending`, `show`, `approve`, `reject`, `undo`, `log`,
+`mcp`. Details are in the README and ADR 0016.
+
+- **Project files:** `--dir` (default: the current folder), `--rules` (default
+  `<dir>/dealgate.yaml`) and `--db` (default `<dir>/.dealgate/dealgate.db`). They work before or
+  after the command name. The demo CRM lives next to the database.
+- **No stray databases:** every command except `init` refuses to run where there's no dealgate
+  data.
+- **No CRM, no claim:** `approve`, `undo` and `mcp` refuse up front when the rules file names a
+  CRM dealgate can't reach yet, so a change is never claimed and then failed for that reason.
+  `reject`, `pending`, `show` and `log` don't need a CRM.
+- **Output:** plain text, or JSON with `--json`. Errors go to stderr with exit code 1.
+
+## The MCP server (`src/mcp`)
+
+`dealgate mcp` serves one project over stdio; the agent's app (Claude Code, Claude Desktop)
+starts it. Details are in ADR 0017.
+
+| Tool                | What it does                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------- |
+| `get_rules`         | What the agent may read and change, in plain words, plus the rules as JSON.              |
+| `get_record`        | One record, optionally only some fields.                                                 |
+| `search_records`    | Records matching exact field values, up to 100.                                          |
+| `propose_changes`   | A request of creates, updates and deletes through `Gate.propose`; `dryRun`, `requestId`. |
+| `get_change_status` | Where each change is now (waiting, applied, rejected, failed, undone).                   |
+
+- **Reads** are limited to objects listed in the rules file.
+- **Rules are re-read on every call**, so edits apply without a restart and a broken rules file
+  stops writes. If the file names a different CRM from the one the server started with, every
+  call fails and asks for a restart.
+- **The agent's name** in the audit log is `--agent`, or else the name its app reports.
+- **Agents can't approve, reject or undo.** Those are people's actions, in the CLI.
+- **Results:** a plain summary first, then the details as JSON text and as structured content.
+  Problems are tool errors with a plain message, never crashes.
+- **stdout carries the protocol**, so the server writes status only to stderr.
+
 ## Storage (`src/store`)
 
 SQLite through Node's built-in `node:sqlite`. Default file: `.dealgate/dealgate.db` in the
@@ -120,7 +167,7 @@ project (`Store.openInProject`), and the folder gets its own `.gitignore`.
 | `audit_log` | Every event, in order. Triggers reject `UPDATE` and `DELETE`.                                                                                         |
 
 - **Shared access:** WAL mode and a 5-second busy timeout let several processes (CLI and MCP
-  server) share the file.
+  server) share the file. The demo CRM file works the same way.
 - **Transactions:** `Store.transaction()` uses `BEGIN IMMEDIATE` and refuses async callbacks.
 - **Status changes:** `setStatus` only moves a change from expected statuses (compare-and-set).
 
@@ -131,6 +178,7 @@ Audit events: `proposed`, `approved`, `rejected`, `applied`, `failed`, `undone`.
 `dealgate.yaml`, validated by `src/policy/schema.ts`. The commented reference is
 [`examples/dealgate.yaml`](../examples/dealgate.yaml).
 
+- **CRM:** `crm: hubspot` or `crm: demo`.
 - **Field lists:** `objects.<name>.create|update|delete` set allow / approve / deny. `update` can
   instead hold field lists under `allow`, `approve` and `deny`.
 - **Default:** anything not listed gets `default`, which is `deny` unless set to `approve`.
@@ -148,6 +196,9 @@ Audit events: `proposed`, `approved`, `rejected`, `applied`, `failed`, `undone`.
 | `CrmError`    | `not_found`, `unknown_object`                                                         | Connectors, `diffChange`          |
 | `StoreError`  | `duplicate_request`, `snapshot_exists`, `newer_database`                              | `Store`                           |
 | `GateError`   | `invalid_request`, `unknown_change`, `wrong_status`, `record_missing`, `edited_since` | `Gate`                            |
+| `CliError`    | (message only)                                                                        | The CLI                           |
+
+The CLI prints these as plain messages; the MCP server returns them as tool errors.
 
 ## Testing
 
@@ -157,3 +208,7 @@ Audit events: `proposed`, `approved`, `rejected`, `applied`, `failed`, `undone`.
   Windows locks open files.
 - **The SQLite warning test** runs in a fresh Node process, since the warning only prints once
   per process.
+- **CLI tests** call `runCli()` with a recording `CliIo` in a temp folder. Creating a project's
+  databases is slow on Windows, so each kind of project is created once and copied per test.
+- **MCP tests** connect the SDK's `Client` to the server over `InMemoryTransport`. The
+  `dealgate mcp` test passes that transport through `CliIo.mcpTransport`.
