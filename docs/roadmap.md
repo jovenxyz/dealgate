@@ -4,7 +4,7 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 10, the MCP server for agents, is in review on branch `feat/mcp-server`. The
+- **Now:** step 10, the MCP server for agents, is in review in [#10](https://github.com/jovenxyz/dealgate/pull/10). The
   decisions are in [ADR 0017](decisions/0017-mcp-server.md).
 - **Next:** step 11, the HubSpot connector. Its open questions haven't been asked yet; use the
   `start-step` skill once step 10 is merged.
@@ -14,21 +14,21 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 One pull request per step. The user reviews and merges each one.
 
-| Step | What                                                    | Status       | PR                                                |
-| ---- | ------------------------------------------------------- | ------------ | ------------------------------------------------- |
-| 1    | Repo bootstrap: README on `main`                        | ✅ Done      | (direct first commit)                             |
-| 2    | TypeScript project with pnpm and Vitest                 | ✅ Merged    | [#1](https://github.com/jovenxyz/dealgate/pull/1) |
-| 3    | Biome for linting and formatting                        | ✅ Merged    | [#2](https://github.com/jovenxyz/dealgate/pull/2) |
-| 4    | GitHub Actions CI                                       | ✅ Merged    | [#3](https://github.com/jovenxyz/dealgate/pull/3) |
-| 5    | Rules file and policy engine                            | ✅ Merged    | [#4](https://github.com/jovenxyz/dealgate/pull/4) |
-| 6    | CRM connector interface, fake CRM, before/after diffs   | ✅ Merged    | [#5](https://github.com/jovenxyz/dealgate/pull/5) |
-| 7    | SQLite storage: requests, changes, snapshots, audit log | ✅ Merged    | [#6](https://github.com/jovenxyz/dealgate/pull/6) |
-| 8    | The gate: propose, approve, reject, undo                | ✅ Merged    | [#7](https://github.com/jovenxyz/dealgate/pull/7) |
-| —    | Docs and Claude Code workflow (this structure)          | ✅ Merged    | [#8](https://github.com/jovenxyz/dealgate/pull/8) |
-| 9    | CLI for people, and demo mode                           | ✅ Merged    | [#9](https://github.com/jovenxyz/dealgate/pull/9) |
-| 10   | MCP server for agents                                   | 🔄 In review | `feat/mcp-server`                                 |
-| 11   | HubSpot connector                                       | ⏳ Planned   |                                                   |
-| 12   | Docs, demo GIF, v0.1 on npm                             | ⏳ Planned   |                                                   |
+| Step | What                                                    | Status       | PR                                                  |
+| ---- | ------------------------------------------------------- | ------------ | --------------------------------------------------- |
+| 1    | Repo bootstrap: README on `main`                        | ✅ Done      | (direct first commit)                               |
+| 2    | TypeScript project with pnpm and Vitest                 | ✅ Merged    | [#1](https://github.com/jovenxyz/dealgate/pull/1)   |
+| 3    | Biome for linting and formatting                        | ✅ Merged    | [#2](https://github.com/jovenxyz/dealgate/pull/2)   |
+| 4    | GitHub Actions CI                                       | ✅ Merged    | [#3](https://github.com/jovenxyz/dealgate/pull/3)   |
+| 5    | Rules file and policy engine                            | ✅ Merged    | [#4](https://github.com/jovenxyz/dealgate/pull/4)   |
+| 6    | CRM connector interface, fake CRM, before/after diffs   | ✅ Merged    | [#5](https://github.com/jovenxyz/dealgate/pull/5)   |
+| 7    | SQLite storage: requests, changes, snapshots, audit log | ✅ Merged    | [#6](https://github.com/jovenxyz/dealgate/pull/6)   |
+| 8    | The gate: propose, approve, reject, undo                | ✅ Merged    | [#7](https://github.com/jovenxyz/dealgate/pull/7)   |
+| —    | Docs and Claude Code workflow (this structure)          | ✅ Merged    | [#8](https://github.com/jovenxyz/dealgate/pull/8)   |
+| 9    | CLI for people, and demo mode                           | ✅ Merged    | [#9](https://github.com/jovenxyz/dealgate/pull/9)   |
+| 10   | MCP server for agents                                   | 🔄 In review | [#10](https://github.com/jovenxyz/dealgate/pull/10) |
+| 11   | HubSpot connector                                       | ⏳ Planned   |                                                     |
+| 12   | Docs, demo GIF, v0.1 on npm                             | ⏳ Planned   |                                                     |
 
 ### Step 10: what was agreed
 
