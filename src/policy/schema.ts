@@ -110,7 +110,8 @@ const limits = z.strictObject(
 export const policySchema = z.strictObject(
   {
     version: z.literal(1, orRequired("must be 1")),
-    crm: z.enum(["hubspot"], orRequired('must be "hubspot", the only CRM supported so far')),
+    // "demo" is a made-up CRM stored in .dealgate/demo-crm.db, for trying dealgate safely.
+    crm: z.enum(["hubspot", "demo"], orRequired('must be "hubspot" or "demo"')),
     default: z.enum(["deny", "approve"], { error: 'must be "deny" or "approve"' }).default("deny"),
     objects: z
       .record(z.string(), objectRules, { error: "must be a map of object names" })

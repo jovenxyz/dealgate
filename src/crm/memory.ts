@@ -1,6 +1,7 @@
 import type { FieldValue } from "../change.js";
 import { sameValue } from "../diff.js";
 import { type Connector, CrmError, type CrmRecord, type SearchQuery } from "./connector.js";
+import { compareIds, toCrmValues as toStored } from "./values.js";
 
 export interface MemoryConnectorOptions {
   /** The objects this CRM has. Defaults to contacts, companies and deals. */
@@ -118,20 +119,8 @@ export class MemoryConnector implements Connector {
 
   /** Records in ID order: numeric IDs by number, then any others alphabetically. */
   #sorted(object: string): CrmRecord[] {
-    return [...this.#records(object).values()].sort((a, b) =>
-      a.id.localeCompare(b.id, "en", { numeric: true }),
-    );
+    return [...this.#records(object).values()].sort((a, b) => compareIds(a.id, b.id));
   }
-}
-
-/** Stores values the way HubSpot does: numbers and true/false become text. */
-function toStored(fields: Record<string, FieldValue>): Record<string, FieldValue> {
-  return Object.fromEntries(
-    Object.entries(fields).map(([field, value]) => [
-      field,
-      typeof value === "number" || typeof value === "boolean" ? String(value) : value,
-    ]),
-  );
 }
 
 function copy(record: CrmRecord): CrmRecord {
