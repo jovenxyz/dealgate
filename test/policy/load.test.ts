@@ -72,7 +72,7 @@ describe("parsePolicy", () => {
   it("rejects unsupported versions and CRMs", () => {
     expect(problemsOf("version: 2\ncrm: salesforce\n")).toEqual([
       "version: must be 1",
-      'crm: must be "hubspot", the only CRM supported so far',
+      'crm: must be "hubspot" or "demo"',
     ]);
   });
 

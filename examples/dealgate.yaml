@@ -11,6 +11,8 @@
 # Object and field names are HubSpot's own internal names.
 
 version: 1
+
+# Which CRM to use: hubspot, or demo (made-up records in .dealgate/demo-crm.db).
 crm: hubspot
 
 # What happens to anything this file doesn't mention: deny (the default) or approve.
