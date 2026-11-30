@@ -26,8 +26,8 @@ export const migrations: readonly string[] = [
     diff        TEXT NOT NULL,  -- JSON: before/after for each field
     decision    TEXT NOT NULL CHECK (decision IN ('allow', 'approve', 'deny')),
     reasons     TEXT NOT NULL,  -- JSON
-    status      TEXT NOT NULL
-                CHECK (status IN ('pending', 'applied', 'rejected', 'denied', 'failed', 'undone')),
+    status      TEXT NOT NULL CHECK (status IN
+                  ('pending', 'applying', 'applied', 'rejected', 'denied', 'failed', 'undone')),
     decided_by  TEXT,           -- the person who approved or rejected it
     error       TEXT,           -- why it failed, if it did
     created_at  TEXT NOT NULL,

@@ -13,6 +13,11 @@ import { loadSqlite } from "./sqlite.js";
 export type ChangeStatus =
   /** Waiting for a person to approve or reject it. */
   | "pending"
+  /**
+   * Being written to the CRM right now. Moving a change here claims it, so only one process
+   * writes it. A change left here means a process stopped partway; check the CRM.
+   */
+  | "applying"
   /** Written to the CRM. */
   | "applied"
   /** A person rejected it. */
