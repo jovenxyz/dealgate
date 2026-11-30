@@ -1,6 +1,8 @@
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Change } from "../../src/change.js";
 import { runCli } from "../../src/cli/run.js";
@@ -455,6 +457,52 @@ describe("log", () => {
   });
 });
 
+describe("mcp", () => {
+  it("serves agents for the project until they disconnect", async () => {
+    useProject("demo");
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    let stderr = "";
+    const running = runCli(["mcp", "--agent", "pipeline-bot"], {
+      stdout: () => {
+        throw new Error("The MCP server must not write to stdout; it carries the protocol.");
+      },
+      stderr: (text) => {
+        stderr += text;
+      },
+      cwd: dir,
+      username: "maya",
+      now,
+      mcpTransport: () => serverSide,
+    });
+
+    const client = new Client({ name: "some-agent-app", version: "1.0.0" });
+    await client.connect(clientSide);
+    const result = await client.callTool({
+      name: "propose_changes",
+      arguments: { changes: [moveCloseDate] },
+    });
+    expect(result.isError).toBeFalsy();
+    await client.close();
+
+    expect(await running).toBe(0);
+    expect(stderr).toContain("dealgate MCP server is running");
+    expect((await readDemo("deals", "301"))?.fields.closedate).toBe("2027-01-15");
+    expect((await dealgate("log")).stdout).toContain("pipeline-bot");
+  });
+
+  it("won't start without what it needs", async () => {
+    expect((await dealgate("mcp")).stderr).toContain("There's no rules file");
+
+    useProject("hubspot");
+    expect(await dealgate("mcp")).toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining("can't connect to HubSpot yet"),
+    });
+
+    expect((await dealgate("mcp", "--agent", " ")).stderr).toBe("--agent needs a name.\n");
+  });
+});
+
 describe("the program", () => {
   it("prints help and its version", async () => {
     const help = await dealgate("--help");
@@ -468,6 +516,7 @@ describe("the program", () => {
       "reject",
       "undo",
       "log",
+      "mcp",
     ]) {
       expect(help.stdout).toContain(command);
     }
