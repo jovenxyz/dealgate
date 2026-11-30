@@ -3,24 +3,25 @@
 Each file records one decision: the situation, what was decided, and what follows from it.
 They answer "why is it like this?" for people and for future Claude sessions.
 
-| #                                          | Decision                                                                | Status            | Date       |
-| ------------------------------------------ | ----------------------------------------------------------------------- | ----------------- | ---------- |
-| [0001](0001-product-direction.md)          | Build a safety layer for AI agents, not a CRM sync framework            | Accepted          | 2026-11-27 |
-| [0002](0002-tech-stack.md)                 | TypeScript on Node 22, pnpm, Biome and Vitest                           | Accepted          | 2026-11-27 |
-| [0003](0003-ci.md)                         | CI on Ubuntu only, with actions pinned to commit SHAs                   | Accepted          | 2026-11-27 |
-| [0004](0004-rules-file-format.md)          | A YAML rules file, blocked by default, with the CRM's own field names   | Accepted          | 2026-11-28 |
-| [0005](0005-single-package.md)             | One npm package, organised by folders                                   | Accepted          | 2026-11-28 |
-| [0006](0006-value-rules-and-limits.md)     | Value rules that only tighten, the `decision` key, and a change limit   | Accepted          | 2026-11-28 |
-| [0007](0007-diffs-and-value-comparison.md) | Drop unchanged fields, and compare values as text                       | Accepted          | 2026-11-29 |
-| [0008](0008-fake-crm-and-demo-data.md)     | A fake CRM that behaves like HubSpot, with made-up demo data            | Accepted          | 2026-11-29 |
-| [0009](0009-sqlite-storage.md)             | Store data in SQLite with Node's built-in `node:sqlite`                 | Accepted          | 2026-11-29 |
-| [0010](0010-audit-log-and-change-ids.md)   | An append-only audit log, and change IDs that count up                  | Accepted          | 2026-11-29 |
-| [0011](0011-request-semantics.md)          | How a request with several changes is handled                           | Accepted          | 2026-11-30 |
-| [0012](0012-applying-claim-status.md)      | An `applying` status that claims a change before writing it             | Accepted          | 2026-11-30 |
-| [0013](0013-conflict-check-on-approve.md)  | Check for edits made since the agent asked, before applying an approval | Accepted          | 2026-11-30 |
-| [0014](0014-undo-semantics.md)             | What undo does for each kind of change                                  | Accepted          | 2026-11-30 |
-| [0015](0015-dry-runs-not-stored.md)        | Dry runs are not stored or logged                                       | Accepted          | 2026-11-30 |
-| [0016](0016-cli-and-demo-mode.md)          | The CLI, and a demo mode backed by a SQLite file                        | Accepted (step 9) | 2026-11-30 |
+| #                                          | Decision                                                                | Status   | Date       |
+| ------------------------------------------ | ----------------------------------------------------------------------- | -------- | ---------- |
+| [0001](0001-product-direction.md)          | Build a safety layer for AI agents, not a CRM sync framework            | Accepted | 2026-11-27 |
+| [0002](0002-tech-stack.md)                 | TypeScript on Node 22, pnpm, Biome and Vitest                           | Accepted | 2026-11-27 |
+| [0003](0003-ci.md)                         | CI on Ubuntu only, with actions pinned to commit SHAs                   | Accepted | 2026-11-27 |
+| [0004](0004-rules-file-format.md)          | A YAML rules file, blocked by default, with the CRM's own field names   | Accepted | 2026-11-28 |
+| [0005](0005-single-package.md)             | One npm package, organised by folders                                   | Accepted | 2026-11-28 |
+| [0006](0006-value-rules-and-limits.md)     | Value rules that only tighten, the `decision` key, and a change limit   | Accepted | 2026-11-28 |
+| [0007](0007-diffs-and-value-comparison.md) | Drop unchanged fields, and compare values as text                       | Accepted | 2026-11-29 |
+| [0008](0008-fake-crm-and-demo-data.md)     | A fake CRM that behaves like HubSpot, with made-up demo data            | Accepted | 2026-11-29 |
+| [0009](0009-sqlite-storage.md)             | Store data in SQLite with Node's built-in `node:sqlite`                 | Accepted | 2026-11-29 |
+| [0010](0010-audit-log-and-change-ids.md)   | An append-only audit log, and change IDs that count up                  | Accepted | 2026-11-29 |
+| [0011](0011-request-semantics.md)          | How a request with several changes is handled                           | Accepted | 2026-11-30 |
+| [0012](0012-applying-claim-status.md)      | An `applying` status that claims a change before writing it             | Accepted | 2026-11-30 |
+| [0013](0013-conflict-check-on-approve.md)  | Check for edits made since the agent asked, before applying an approval | Accepted | 2026-11-30 |
+| [0014](0014-undo-semantics.md)             | What undo does for each kind of change                                  | Accepted | 2026-11-30 |
+| [0015](0015-dry-runs-not-stored.md)        | Dry runs are not stored or logged                                       | Accepted | 2026-11-30 |
+| [0016](0016-cli-and-demo-mode.md)          | The CLI, and a demo mode backed by a SQLite file                        | Accepted | 2026-11-30 |
+| [0017](0017-mcp-server.md)                 | The MCP server: five tools, reads limited by the rules, stdio only      | Accepted | 2026-11-30 |
 
 ## Adding an ADR
 
