@@ -4,7 +4,7 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 11, the HubSpot connector, is in review on branch `feat/hubspot-connector`. The
+- **Now:** step 11, the HubSpot connector, is in review in [#11](https://github.com/jovenxyz/dealgate/pull/11). The
   decisions are in [ADR 0018](decisions/0018-hubspot-connector.md) and
   [ADR 0019](decisions/0019-agents-only-touch-listed-objects.md).
 - **Next:** step 12: docs, a demo GIF, and v0.1 on npm. Use the `start-step` skill once step 11
@@ -30,7 +30,7 @@ One pull request per step. The user reviews and merges each one.
 | —    | Docs and Claude Code workflow (this structure)          | ✅ Merged    | [#8](https://github.com/jovenxyz/dealgate/pull/8)   |
 | 9    | CLI for people, and demo mode                           | ✅ Merged    | [#9](https://github.com/jovenxyz/dealgate/pull/9)   |
 | 10   | MCP server for agents                                   | ✅ Merged    | [#10](https://github.com/jovenxyz/dealgate/pull/10) |
-| 11   | HubSpot connector                                       | 🔄 In review | `feat/hubspot-connector`                            |
+| 11   | HubSpot connector                                       | 🔄 In review | [#11](https://github.com/jovenxyz/dealgate/pull/11) |
 | 12   | Docs, demo GIF, v0.1 on npm                             | ⏳ Planned   |                                                     |
 
 ### Step 11: what was agreed
