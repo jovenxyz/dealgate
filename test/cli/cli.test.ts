@@ -5,18 +5,20 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Change } from "../../src/change.js";
-import { runCli } from "../../src/cli/run.js";
+import { type CliIo, runCli } from "../../src/cli/run.js";
 import { rulesTemplate } from "../../src/cli/templates.js";
 import {
   type Connector,
   DemoConnector,
   demoCrmPathFor,
   demoRecords,
+  HubSpotConnector,
   MemoryConnector,
 } from "../../src/crm/index.js";
 import { Gate } from "../../src/gate/index.js";
 import { loadPolicy } from "../../src/policy/index.js";
 import { Store } from "../../src/store/index.js";
+import { fakeHubSpot, fakeToken } from "../crm/fake-hubspot.js";
 
 let dir: string;
 let time: number;
@@ -52,7 +54,11 @@ function useProject(kind: "demo" | "hubspot"): void {
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dealgate-cli-"));
   time = Date.parse("2026-12-01T09:00:00.000Z");
+  extraIo = {};
 });
+
+/** Extra settings for the next `dealgate` runs in a test, such as a HubSpot token. */
+let extraIo: Partial<CliIo> = {};
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
@@ -83,6 +89,7 @@ async function dealgate(...args: string[]): Promise<Run> {
     cwd: dir,
     username: "maya",
     now,
+    ...extraIo,
   });
   return { code, stdout, stderr };
 }
@@ -177,9 +184,12 @@ describe("check", () => {
     );
   });
 
-  it("notes that HubSpot isn't connected yet", async () => {
+  it("notes when the HubSpot token is missing", async () => {
     useProject("hubspot");
-    expect((await dealgate("check")).stdout).toContain("can't connect to HubSpot yet");
+    expect((await dealgate("check")).stdout).toContain("dealgate needs a HubSpot access token");
+
+    extraIo = { env: { HUBSPOT_TOKEN: fakeToken } };
+    expect((await dealgate("check")).stdout).not.toContain("Note:");
   });
 
   it("lists every problem in an invalid file", async () => {
@@ -329,15 +339,28 @@ describe("approve and reject", () => {
     );
   });
 
-  it("approve refuses, and leaves the change waiting, when the CRM isn't connected", async () => {
+  it("approve refuses, and leaves the change waiting, without a HubSpot token", async () => {
     useProject("hubspot");
     await propose([moveStage], new MemoryConnector({ records: demoRecords() }));
 
     const result = await dealgate("approve", "1");
 
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("can't connect to HubSpot yet");
+    expect(result.stderr).toContain("Set the HUBSPOT_TOKEN environment variable");
     expect(JSON.parse((await dealgate("show", "1", "--json")).stdout).status).toBe("pending");
+  });
+
+  it("approve writes to HubSpot when HUBSPOT_TOKEN is set", async () => {
+    useProject("hubspot");
+    const hubspot = fakeHubSpot();
+    await propose([moveStage], new HubSpotConnector({ token: fakeToken, fetch: hubspot.fetch }));
+
+    extraIo = { env: { HUBSPOT_TOKEN: fakeToken }, fetch: hubspot.fetch };
+    expect(await dealgate("approve", "1")).toMatchObject({
+      code: 0,
+      stdout: "Change 1 approved by maya and applied: update deals 301.\n",
+    });
+    expect(hubspot.records.get("deals")?.get("301")?.dealstage).toBe("decisionmakerboughtin");
   });
 
   it("reject needs no CRM and records the note", async () => {
@@ -496,7 +519,7 @@ describe("mcp", () => {
     useProject("hubspot");
     expect(await dealgate("mcp")).toMatchObject({
       code: 1,
-      stderr: expect.stringContaining("can't connect to HubSpot yet"),
+      stderr: expect.stringContaining("dealgate needs a HubSpot access token"),
     });
 
     expect((await dealgate("mcp", "--agent", " ")).stderr).toBe("--agent needs a name.\n");

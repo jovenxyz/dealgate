@@ -4,11 +4,14 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 10, the MCP server for agents, is in review in [#10](https://github.com/jovenxyz/dealgate/pull/10). The
-  decisions are in [ADR 0017](decisions/0017-mcp-server.md).
-- **Next:** step 11, the HubSpot connector. Its open questions haven't been asked yet; use the
-  `start-step` skill once step 10 is merged.
-- **Open questions:** none outstanding.
+- **Now:** step 11, the HubSpot connector, is in review in [#11](https://github.com/jovenxyz/dealgate/pull/11). The
+  decisions are in [ADR 0018](decisions/0018-hubspot-connector.md) and
+  [ADR 0019](decisions/0019-agents-only-touch-listed-objects.md).
+- **Next:** step 12: docs, a demo GIF, and v0.1 on npm. Use the `start-step` skill once step 11
+  is merged.
+- **Open questions:**
+  - Run the live HubSpot test (`test/crm/hubspot.live.test.ts`) against a developer test
+    account. It confirms that a service key can hold the write scopes dealgate needs.
 
 ## v0.1 steps
 
@@ -26,19 +29,21 @@ One pull request per step. The user reviews and merges each one.
 | 8    | The gate: propose, approve, reject, undo                | ✅ Merged    | [#7](https://github.com/jovenxyz/dealgate/pull/7)   |
 | —    | Docs and Claude Code workflow (this structure)          | ✅ Merged    | [#8](https://github.com/jovenxyz/dealgate/pull/8)   |
 | 9    | CLI for people, and demo mode                           | ✅ Merged    | [#9](https://github.com/jovenxyz/dealgate/pull/9)   |
-| 10   | MCP server for agents                                   | 🔄 In review | [#10](https://github.com/jovenxyz/dealgate/pull/10) |
-| 11   | HubSpot connector                                       | ⏳ Planned   |                                                     |
+| 10   | MCP server for agents                                   | ✅ Merged    | [#10](https://github.com/jovenxyz/dealgate/pull/10) |
+| 11   | HubSpot connector                                       | 🔄 In review | [#11](https://github.com/jovenxyz/dealgate/pull/11) |
 | 12   | Docs, demo GIF, v0.1 on npm                             | ⏳ Planned   |                                                     |
 
-### Step 10: what was agreed
+### Step 11: what was agreed
 
-- **Tools:** `get_rules`, `get_record`, `search_records`, `propose_changes` (with `dryRun` and
-  `requestId`), `get_change_status`. Agents can't approve, reject or undo.
-- **Reads:** only objects listed in the rules file.
-- **Agent name:** `--agent <name>`, or else the name the agent's app reports.
-- **How it runs:** `dealgate mcp`, over stdio only.
+- **Login:** one access token in `HUBSPOT_TOKEN`; the README recommends a HubSpot service key.
+- **HTTP:** Node's built-in `fetch`, no HubSpot library.
+- **Retries:**
+  - reads after 429, server errors and network problems
+  - writes only after 429, so a create is never duplicated
+- **Testing:** a fake HubSpot in CI, plus an opt-in live test.
 
-Step 9's decisions are in [ADR 0016](decisions/0016-cli-and-demo-mode.md).
+Earlier steps' decisions are in [ADRs 0016](decisions/0016-cli-and-demo-mode.md) (CLI) and
+[0017](decisions/0017-mcp-server.md) (MCP server).
 
 ### v0.1 is done when
 

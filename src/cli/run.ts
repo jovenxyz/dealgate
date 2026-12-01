@@ -13,10 +13,13 @@ import { StoreError } from "../store/store.js";
 import {
   CliError,
   type CliPaths,
+  type CrmAccess,
   createStore,
   demoCrmPath,
   display,
-  noConnectorMessage,
+  missingTokenMessage,
+  type OpenedCrm,
+  openCrm,
   openGate,
   openStore,
   readPolicy,
@@ -44,6 +47,10 @@ export interface CliIo {
   now?: () => Date;
   /** How `dealgate mcp` talks to the agent. Defaults to stdio; tests pass an in-memory link. */
   mcpTransport?: () => Transport;
+  /** Environment variables, for `HUBSPOT_TOKEN`. Defaults to none; `bin.ts` passes the real ones. */
+  env?: Readonly<Record<string, string | undefined>>;
+  /** How to reach HubSpot. Defaults to Node's `fetch`; tests pass a fake HubSpot. */
+  fetch?: typeof fetch;
 }
 
 const { version } = createRequire(import.meta.url)("../../package.json") as { version: string };
@@ -211,6 +218,13 @@ class Cli {
     return { paths: resolvePaths(options, this.#io.cwd), options };
   }
 
+  #access(): CrmAccess {
+    return {
+      env: this.#io.env ?? {},
+      ...(this.#io.fetch === undefined ? {} : { fetch: this.#io.fetch }),
+    };
+  }
+
   #actor(options: CommonOptions): string {
     const name = (options.as ?? this.#io.username).trim();
     if (name === "") throw new CliError("--as needs a name.");
@@ -278,9 +292,9 @@ class Cli {
       this.print(`  Objects       ${objects.length > 0 ? objects.join(", ") : "(none)"}`);
       this.print(`  Rules         ${policy.rules.length}`);
       this.print(`  Change limit  ${limit === undefined ? "none" : `${limit} per request`}`);
-      if (policy.crm !== "demo") {
+      if (policy.crm === "hubspot" && !this.#access().env.HUBSPOT_TOKEN?.trim()) {
         this.print();
-        this.print(`Note: ${noConnectorMessage(policy.crm)}`);
+        this.print(`Note: ${missingTokenMessage}`);
       }
     } catch (error) {
       if (!(error instanceof PolicyError)) throw error;
@@ -407,9 +421,9 @@ class Cli {
     const { paths, options } = this.#options(command);
     const ids = parseIds(idTexts);
     const actor = this.#actor(options);
-    const context = await openGate(paths, this.#io.now);
+    const context = await openGate(paths, this.#access(), this.#io.now);
     try {
-      if (!context.hasCrm) throw new CliError(noConnectorMessage(context.policy.crm));
+      if (context.crmProblem !== undefined) throw new CliError(context.crmProblem);
 
       const results: unknown[] = [];
       for (const id of ids) {
@@ -446,7 +460,7 @@ class Cli {
     const ids = parseIds(idTexts);
     const actor = this.#actor(options);
     const { note } = command.opts<{ note?: string }>();
-    const context = await openGate(paths, this.#io.now);
+    const context = await openGate(paths, this.#access(), this.#io.now);
     try {
       const results: unknown[] = [];
       for (const id of ids) {
@@ -471,9 +485,9 @@ class Cli {
     const { paths, options } = this.#options(command);
     const ids = parseIds(idTexts);
     const actor = this.#actor(options);
-    const context = await openGate(paths, this.#io.now);
+    const context = await openGate(paths, this.#access(), this.#io.now);
     try {
-      if (!context.hasCrm) throw new CliError(noConnectorMessage(context.policy.crm));
+      if (context.crmProblem !== undefined) throw new CliError(context.crmProblem);
 
       const results: unknown[] = [];
       for (const id of ids) {
@@ -522,11 +536,13 @@ class Cli {
 
     // Check everything up front, so a problem shows here rather than as failing tool calls.
     const policy = await readPolicy(paths);
-    if (policy.crm !== "demo") throw new CliError(noConnectorMessage(policy.crm));
     const store = openStore(paths, this.#io.now);
-    let connector: DemoConnector | undefined;
+    let crm: OpenedCrm | undefined;
     try {
-      connector = DemoConnector.open(demoCrmPath(paths));
+      crm = openCrm(policy, paths, this.#access());
+      const { connector } = crm;
+      if (connector === undefined)
+        throw new CliError(crm.problem ?? "dealgate can't reach the CRM.");
       const server = createMcpServer({
         readPolicy: () => readPolicy(paths),
         store,
@@ -552,7 +568,7 @@ class Cli {
       );
       await closed;
     } finally {
-      connector?.close();
+      crm?.close();
       store.close();
     }
   }

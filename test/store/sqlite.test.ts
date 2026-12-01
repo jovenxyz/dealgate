@@ -11,7 +11,8 @@ function runNode(code: string) {
 
 const experimentalWarning = /SQLite is an experimental feature/;
 
-describe("loadSqlite", () => {
+// Each test starts a Node process, which can take a few seconds when the whole suite runs at once.
+describe("loadSqlite", { timeout: 20_000 }, () => {
   it.runIf(process.versions.node.startsWith("22."))(
     "is needed: loading node:sqlite directly prints the warning on Node 22",
     () => {

@@ -144,6 +144,28 @@ describe("reading", () => {
     expect((await call("get_record", { object: "contacts", id: "101" })).isError).toBe(false);
   });
 
+  it("can't be worked around by proposing a change to an unlisted object", async () => {
+    // A proposal's result shows the record's current values, so it would leak what get_record
+    // refuses to show. Proposals for unlisted objects are refused before anything is read.
+    const { call, store } = await connect({
+      rules: "version: 1\ncrm: demo\ndefault: approve\nobjects:\n  contacts:\n    update: allow\n",
+    });
+    const result = await call("propose_changes", {
+      dryRun: true,
+      changes: [
+        { action: "update", object: "deals", recordId: "301", fields: { amount: 1 } },
+        { action: "update", object: "contacts", recordId: "101", fields: { jobtitle: "COO" } },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      text: "Changing deals isn't allowed: it isn't listed in the rules file. Nothing was run. Call get_rules to see what you can change.",
+    });
+    expect(result.text).not.toContain("20000");
+    expect(store.listChanges()).toEqual([]);
+  });
+
   it("says when a record doesn't exist", async () => {
     const { call } = await connect();
     expect(await call("get_record", { object: "deals", id: "999" })).toMatchObject({

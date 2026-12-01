@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import type { Connector } from "../crm/connector.js";
 import { DemoConnector } from "../crm/demo.js";
+import { HubSpotConnector } from "../crm/hubspot.js";
 import { Gate } from "../gate/gate.js";
 import { loadPolicy, PolicyError } from "../policy/load.js";
 import type { Policy } from "../policy/schema.js";
@@ -88,49 +89,85 @@ export function createStore(paths: CliPaths, now?: () => Date): Store {
     : Store.open(paths.db, options);
 }
 
+/** What the CLI needs from its surroundings to reach a CRM. */
+export interface CrmAccess {
+  /** Environment variables; `HUBSPOT_TOKEN` holds the HubSpot access token. */
+  env: Readonly<Record<string, string | undefined>>;
+  /** Defaults to Node's `fetch`. Tests pass a fake HubSpot. */
+  fetch?: typeof fetch;
+}
+
+export interface OpenedCrm {
+  /** Undefined when the CRM can't be reached; `problem` says why. */
+  connector: Connector | undefined;
+  problem: string | undefined;
+  close(): void;
+}
+
+/** Opens the CRM the rules file names. Never throws for a missing token; it reports it. */
+export function openCrm(policy: Policy, paths: CliPaths, access: CrmAccess): OpenedCrm {
+  if (policy.crm === "demo") {
+    const demo = DemoConnector.open(demoCrmPath(paths));
+    return { connector: demo, problem: undefined, close: () => demo.close() };
+  }
+
+  const token = access.env.HUBSPOT_TOKEN?.trim();
+  if (token === undefined || token === "") {
+    return { connector: undefined, problem: missingTokenMessage, close: () => {} };
+  }
+  const hubspot = new HubSpotConnector({
+    token,
+    ...(access.fetch === undefined ? {} : { fetch: access.fetch }),
+  });
+  return { connector: hubspot, problem: undefined, close: () => {} };
+}
+
+export const missingTokenMessage =
+  'dealgate needs a HubSpot access token to reach HubSpot. Set the HUBSPOT_TOKEN environment variable and try again; the README\'s "Connect HubSpot" section shows how to get a token.';
+
 export interface GateContext {
   policy: Policy;
   store: Store;
   gate: Gate;
-  /** False when dealgate can't reach the CRM the rules file names yet. */
-  hasCrm: boolean;
+  /** Why the CRM can't be reached, or undefined when it can. */
+  crmProblem: string | undefined;
   close(): void;
 }
 
 /** Opens everything approve, reject and undo need. Call `close()` when done. */
-export async function openGate(paths: CliPaths, now?: () => Date): Promise<GateContext> {
+export async function openGate(
+  paths: CliPaths,
+  access: CrmAccess,
+  now?: () => Date,
+): Promise<GateContext> {
   const policy = await readPolicy(paths);
   const store = openStore(paths, now);
 
-  let demo: DemoConnector | undefined;
+  let crm: OpenedCrm;
   try {
-    demo = policy.crm === "demo" ? DemoConnector.open(demoCrmPath(paths)) : undefined;
+    crm = openCrm(policy, paths, access);
   } catch (error) {
     store.close();
     throw error;
   }
 
-  const connector: Connector = demo ?? unavailableConnector(policy.crm);
+  const connector: Connector = crm.connector ?? unavailableConnector(policy.crm, crm.problem ?? "");
   return {
     policy,
     store,
     gate: new Gate({ policy, connector, store }),
-    hasCrm: demo !== undefined,
+    crmProblem: crm.problem,
     close() {
-      demo?.close();
+      crm.close();
       store.close();
     },
   };
 }
 
-export function noConnectorMessage(crm: string): string {
-  return `dealgate can't connect to ${crm === "hubspot" ? "HubSpot" : crm} yet; that connector is coming in a later version. To try dealgate now, run "dealgate init --demo" in a new folder.`;
-}
-
-/** Stands in for a CRM dealgate can't reach yet. Commands check `hasCrm` before using it. */
-function unavailableConnector(crm: string): Connector {
+/** Stands in for a CRM dealgate can't reach. Commands check `crmProblem` before using it. */
+function unavailableConnector(crm: string, problem: string): Connector {
   const fail = async (): Promise<never> => {
-    throw new CliError(noConnectorMessage(crm));
+    throw new CliError(problem);
   };
   return { crm, get: fail, search: fail, create: fail, update: fail, delete: fail };
 }

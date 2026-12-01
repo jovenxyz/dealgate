@@ -176,7 +176,19 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     },
     (args) =>
       respond(async () => {
-        const gate = new Gate({ policy: await policy(), connector, store });
+        const rules = await policy();
+        // The gate reads each record before checking the rules, and the result shows its
+        // current values. So an object the agent can't read can't be proposed either.
+        const unlisted = [...new Set(args.changes.map((c) => c.object))].filter(
+          (object) => !Object.hasOwn(rules.objects, object),
+        );
+        if (unlisted.length > 0) {
+          throw new ToolError(
+            `Changing ${unlisted.join(", ")} isn't allowed: ${unlisted.length === 1 ? "it isn't" : "they aren't"} listed in the rules file. Nothing was run. Call get_rules to see what you can change.`,
+          );
+        }
+
+        const gate = new Gate({ policy: rules, connector, store });
         const result = await gate.propose({
           agent: agentName(),
           changes: args.changes,
