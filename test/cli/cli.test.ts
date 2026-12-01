@@ -543,7 +543,10 @@ describe("the program", () => {
     ]) {
       expect(help.stdout).toContain(command);
     }
-    expect((await dealgate("--version")).stdout).toBe("0.0.0\n");
+    const { version } = JSON.parse(
+      readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+    );
+    expect((await dealgate("--version")).stdout).toBe(`${version}\n`);
   });
 
   it("explains unknown commands", async () => {

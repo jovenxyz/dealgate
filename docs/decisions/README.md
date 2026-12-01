@@ -24,6 +24,8 @@ They answer "why is it like this?" for people and for future Claude sessions.
 | [0017](0017-mcp-server.md)                       | The MCP server: five tools, reads limited by the rules, stdio only      | Accepted | 2026-11-30 |
 | [0018](0018-hubspot-connector.md)                | The HubSpot connector: one access token, plain HTTP, careful retries    | Accepted | 2026-12-01 |
 | [0019](0019-agents-only-touch-listed-objects.md) | Agents can only propose changes to objects the rules file lists         | Accepted | 2026-12-01 |
+| [0020](0020-npm-package-and-releases.md)         | Publish to npm by hand, under Apache-2.0, with a checked package        | Accepted | 2026-12-01 |
+| [0021](0021-demo-gif.md)                         | Record the demo GIF from a script, with VHS in Docker                   | Accepted | 2026-12-01 |
 
 ## Adding an ADR
 

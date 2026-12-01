@@ -1,23 +1,57 @@
 {
   "name": "dealgate",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Let AI agents work your CRM, safely.",
+  "version": "0.1.0",
+  "description": "Let AI agents work your CRM, safely: rules, approvals, undo and an audit log for every change an agent makes.",
+  "keywords": [
+    "crm",
+    "hubspot",
+    "ai-agents",
+    "mcp",
+    "model-context-protocol",
+    "guardrails",
+    "approvals",
+    "audit-log",
+    "sales"
+  ],
+  "homepage": "https://github.com/jovenxyz/dealgate#readme",
+  "bugs": "https://github.com/jovenxyz/dealgate/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jovenxyz/dealgate.git"
+  },
+  "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "bin": {
     "dealgate": "dist/cli/bin.js"
   },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "CHANGELOG.md"
+  ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "packageManager": "pnpm@10.23.0",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "biome check .",
-    "lint:fix": "biome check --write ."
+    "lint:fix": "biome check --write .",
+    "check:package": "node scripts/check-package.mjs",
+    "demo:record": "node scripts/record-demo.mjs",
+    "prepack": "pnpm build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",

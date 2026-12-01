@@ -51,12 +51,32 @@ proposes through MCP shows up in `dealgate pending`.
 | `src/cli/context.ts`      | Finds the project's files and opens the rules, store, CRM and gate; `CliError`.                 |
 | `src/cli/format.ts`       | Tables, times and values for the terminal.                                                      |
 | `src/cli/templates.ts`    | The rules file `dealgate init` writes (same as `examples/dealgate.yaml`).                       |
-| `src/cli/bin.ts`          | The executable: real terminal, OS username.                                                     |
+| `src/cli/bin.ts`          | The executable: checks the Node.js version, then runs with the real terminal and OS username.   |
+| `src/cli/node-version.ts` | `nodeVersionProblem()`: a plain message if Node.js is older than 22.13.                         |
 | `src/mcp/server.ts`       | `createMcpServer()`: the five tools agents call.                                                |
 | `src/mcp/describe.ts`     | Plain-language summaries of the rules and of tool results, for the model.                       |
 | `src/index.ts`            | Public exports.                                                                                 |
 
-**Planned:** docs, a demo GIF and v0.1 on npm (step 12).
+Outside `src/`:
+
+| Path                        | What it does                                                                    |
+| --------------------------- | ------------------------------------------------------------------------------- |
+| `scripts/check-package.mjs` | `pnpm check:package`: packs dealgate, installs it in a temp folder and runs it. |
+| `scripts/record-demo.mjs`   | `pnpm demo:record`: records `docs/demo.gif` from `demo/demo.tape` in Docker.    |
+| `demo/agent.mjs`            | A scripted stand-in for an agent: proposes changes to `dealgate mcp` over MCP.  |
+
+## The npm package
+
+ADR 0020 has the reasons.
+
+- **Contents:** `dist/` (compiled JavaScript and type declarations, no source maps),
+  `README.md`, `LICENSE` and `CHANGELOG.md`. `pnpm build` empties `dist/` first.
+- **Entry points:** the `dealgate` command (`dist/cli/bin.js`), and the library
+  (`dist/index.js`, ES modules only) through `exports`.
+- **Node.js 22.13 or newer**, in `engines`. `bin.ts` checks the version before loading the
+  rest of the CLI, which needs `node:sqlite`.
+- **Version:** read from `package.json` at runtime, for `--version` and for the MCP server's
+  name and version.
 
 ## A request, step by step (`Gate.propose`)
 
@@ -234,5 +254,8 @@ The CLI prints these as plain messages; the MCP server returns them as tool erro
   databases is slow on Windows, so each kind of project is created once and copied per test.
 - **HubSpot tests** use a fake HubSpot (`test/crm/fake-hubspot.ts`) passed in as `fetch`. A live
   test runs only when `HUBSPOT_TOKEN` is set.
+- **The package check** (`pnpm check:package`, also in CI) tests the packed package, not the
+  source: its files, the library import, `dealgate --version`, and an agent's change held over
+  MCP, approved and undone.
 - **MCP tests** connect the SDK's `Client` to the server over `InMemoryTransport`. The
   `dealgate mcp` test passes that transport through `CliIo.mcpTransport`.

@@ -8,14 +8,17 @@ session) can pick up the work without relying on anyone's memory.
 Each document has one job and one audience. When something changes, update the one place that
 owns it and link to it from elsewhere, instead of copying it.
 
-| Document                                   | Audience                      | Job                                                        | Changes                              |
-| ------------------------------------------ | ----------------------------- | ---------------------------------------------------------- | ------------------------------------ |
-| [`../README.md`](../README.md)             | People using dealgate         | What it is, how to install and run it                      | When user-facing behaviour changes   |
-| [`../CLAUDE.md`](../CLAUDE.md)             | Claude (loaded every session) | Working rules, commands, conventions, a map of these docs  | Rarely; keep it short                |
-| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Human contributors            | Setup, checks, branch/commit/PR process, how to add an ADR | When the process changes             |
-| [`architecture.md`](architecture.md)       | Anyone changing code          | Modules, data flow, statuses, as they exist now            | With any change to structure or flow |
-| [`roadmap.md`](roadmap.md)                 | Everyone                      | What's done, what's in progress, what's next               | With every step (each PR)            |
-| [`decisions/`](decisions/README.md)        | Anyone asking "why?"          | Architecture decision records (ADRs)                       | Add-only; see below                  |
+| Document                                   | Audience                      | Job                                                        | Changes                                           |
+| ------------------------------------------ | ----------------------------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| [`../README.md`](../README.md)             | People using dealgate         | What it is, how to install and run it                      | When user-facing behaviour changes                |
+| [`../CLAUDE.md`](../CLAUDE.md)             | Claude (loaded every session) | Working rules, commands, conventions, a map of these docs  | Rarely; keep it short                             |
+| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Human contributors            | Setup, checks, branch/commit/PR process, how to add an ADR | When the process changes                          |
+| [`architecture.md`](architecture.md)       | Anyone changing code          | Modules, data flow, statuses, as they exist now            | With any change to structure or flow              |
+| [`roadmap.md`](roadmap.md)                 | Everyone                      | What's done, what's in progress, what's next               | With every step (each PR)                         |
+| [`decisions/`](decisions/README.md)        | Anyone asking "why?"          | Architecture decision records (ADRs)                       | Add-only; see below                               |
+| [`../CHANGELOG.md`](../CHANGELOG.md)       | People upgrading dealgate     | What changed in each version                               | With every user-facing change, under "Unreleased" |
+| [`releasing.md`](releasing.md)             | The maintainer                | How a version gets to npm and GitHub                       | When the release process changes                  |
+| [`../demo/README.md`](../demo/README.md)   | Anyone changing CLI output    | How the README's demo GIF is recorded                      | When the recording changes                        |
 
 `../CLAUDE.local.md` is personal and machine-specific (accounts, shell quirks). It is
 git-ignored and never committed.

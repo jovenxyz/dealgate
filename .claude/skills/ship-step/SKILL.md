@@ -23,6 +23,9 @@ Never merge the pull request. The user reviews and merges.
    - `docs/roadmap.md`: the step's status, its PR link once known, and **Now / Next**.
    - `docs/architecture.md`: if modules, data flow or statuses changed.
    - `docs/decisions/`: a new ADR for each new decision, plus a row in its `README.md`.
+   - `CHANGELOG.md`: a line under "Unreleased" for each change people using dealgate would
+     notice.
+   - `docs/demo.gif`: if the output it shows changed, re-record it (`pnpm demo:record`).
 4. **Privacy check.** Grep the staged files for tokens, personal emails, account names and
    machine paths, and remove anything you find.
 5. **Commit.**
