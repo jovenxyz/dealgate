@@ -50,3 +50,7 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # Packs dealgate the way publishing does, installs it into an empty folder and runs it.
+      - name: Check the npm package
+        run: pnpm check:package
