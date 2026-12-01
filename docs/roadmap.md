@@ -4,14 +4,17 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 11, the HubSpot connector, is in review in [#11](https://github.com/jovenxyz/dealgate/pull/11). The
-  decisions are in [ADR 0018](decisions/0018-hubspot-connector.md) and
-  [ADR 0019](decisions/0019-agents-only-touch-listed-objects.md).
-- **Next:** step 12: docs, a demo GIF, and v0.1 on npm. Use the `start-step` skill once step 11
-  is merged.
+- **Now:** step 12, the v0.1 release, is in review. The decisions are in
+  [ADR 0020](decisions/0020-npm-package-and-releases.md) (package, license, publishing) and
+  [ADR 0021](decisions/0021-demo-gif.md) (demo GIF).
+- **Next:** once step 12 is merged, release 0.1.0 with the `release` skill
+  ([`releasing.md`](releasing.md)). The maintainer publishes to npm by hand, then Claude tags it
+  and creates the GitHub release. After that, choose the first step after v0.1 from the list
+  below.
 - **Open questions:**
   - Run the live HubSpot test (`test/crm/hubspot.live.test.ts`) against a developer test
     account. It confirms that a service key can hold the write scopes dealgate needs.
+  - The maintainer needs an npm account with two-factor authentication to publish.
 
 ## v0.1 steps
 
@@ -30,20 +33,21 @@ One pull request per step. The user reviews and merges each one.
 | —    | Docs and Claude Code workflow (this structure)          | ✅ Merged    | [#8](https://github.com/jovenxyz/dealgate/pull/8)   |
 | 9    | CLI for people, and demo mode                           | ✅ Merged    | [#9](https://github.com/jovenxyz/dealgate/pull/9)   |
 | 10   | MCP server for agents                                   | ✅ Merged    | [#10](https://github.com/jovenxyz/dealgate/pull/10) |
-| 11   | HubSpot connector                                       | 🔄 In review | [#11](https://github.com/jovenxyz/dealgate/pull/11) |
-| 12   | Docs, demo GIF, v0.1 on npm                             | ⏳ Planned   |                                                     |
+| 11   | HubSpot connector                                       | ✅ Merged    | [#11](https://github.com/jovenxyz/dealgate/pull/11) |
+| 12   | Docs, demo GIF, v0.1 on npm                             | 🔄 In review |                                                     |
 
-### Step 11: what was agreed
+### Step 12: what was agreed
 
-- **Login:** one access token in `HUBSPOT_TOKEN`; the README recommends a HubSpot service key.
-- **HTTP:** Node's built-in `fetch`, no HubSpot library.
-- **Retries:**
-  - reads after 429, server errors and network problems
-  - writes only after 429, so a create is never duplicated
-- **Testing:** a fake HubSpot in CI, plus an opt-in live test.
+- **License:** Apache-2.0.
+- **npm:** the package is prepared and checked in CI (`pnpm check:package`). The maintainer
+  runs `pnpm publish` by hand.
+- **Demo GIF:** recorded from a committed VHS script in Docker, with the demo CRM and a scripted
+  agent.
+- **Release:** version 0.1.0, `CHANGELOG.md`, and a git tag and GitHub release after
+  publishing.
 
-Earlier steps' decisions are in [ADRs 0016](decisions/0016-cli-and-demo-mode.md) (CLI) and
-[0017](decisions/0017-mcp-server.md) (MCP server).
+Earlier steps' decisions are in the ADRs, for example [0018](decisions/0018-hubspot-connector.md)
+(HubSpot) and [0017](decisions/0017-mcp-server.md) (MCP server).
 
 ### v0.1 is done when
 
@@ -60,3 +64,4 @@ held, approved and undone. That flow is also the README demo.
 - A shared team server, with real authentication.
 - A command to resolve changes stuck in `applying` (ADR 0012).
 - Dependabot for pinned actions and dependencies (ADR 0003).
+- Publishing from CI with npm trusted publishing and provenance (ADR 0020).

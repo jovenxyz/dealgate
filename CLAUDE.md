@@ -30,15 +30,18 @@ Node 22 (`.nvmrc`) and pnpm 10 (`packageManager` in `package.json`).
 
 ```sh
 pnpm install
-pnpm test        # Vitest
-pnpm typecheck   # tsc --noEmit
-pnpm lint        # Biome check; fails on any problem
-pnpm lint:fix    # Biome fixes what it can (formatting, import order)
-pnpm build       # tsc to dist/
+pnpm test           # Vitest
+pnpm typecheck      # tsc --noEmit
+pnpm lint           # Biome check; fails on any problem
+pnpm lint:fix       # Biome fixes what it can (formatting, import order)
+pnpm build          # tsc to dist/
+pnpm check:package  # pack, install in a temp folder and run it (slow; CI runs it too)
+pnpm demo:record    # re-record docs/demo.gif in Docker (only when the output it shows changes)
 ```
 
-All four checks (`lint`, `typecheck`, `test`, `build`) must pass before a pull request.
-CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu.
+All four checks (`lint`, `typecheck`, `test`, `build`) must pass before a pull request. Also
+run `pnpm check:package` when packaging, `bin.ts` or `demo/agent.mjs` changes.
+CI (`.github/workflows/ci.yml`) runs the same checks, plus `pnpm check:package`, on Ubuntu.
 
 ## Code conventions
 
@@ -60,6 +63,7 @@ CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu.
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` all pass.
 - [ ] New behaviour has tests, including the failure cases.
 - [ ] `docs/roadmap.md` updated (status, PR link, Now / Next).
+- [ ] User-facing changes have a line under "Unreleased" in `CHANGELOG.md`.
 - [ ] Any new decision has an ADR in `docs/decisions/` (see `docs/decisions/README.md`).
 - [ ] `docs/architecture.md` updated if modules or data flow changed.
 - [ ] The PR description covers what, why, how to check it, and what's not included.
@@ -73,6 +77,8 @@ CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu.
 | Know why something is the way it is           | `docs/decisions/` (start at its `README.md`)   |
 | Follow the branch/commit/PR process           | `CONTRIBUTING.md`                              |
 | Write the rules file                          | `examples/dealgate.yaml` (commented reference) |
+| Publish a version to npm                      | `docs/releasing.md`                            |
+| Re-record the README's demo GIF               | `demo/README.md`                               |
 | See how docs are organised                    | `docs/README.md`                               |
 
 ## Skills (`.claude/skills/`)
@@ -80,6 +86,8 @@ CI (`.github/workflows/ci.yml`) runs the same checks on Ubuntu.
 - `start-step`: begin the next roadmap step: scope, questions, wait, then branch.
 - `ship-step`: checks, roadmap/ADR updates, commit, push, PR, watch CI, stop.
 - `after-merge`: confirm the merge, sync `main`, delete the branch.
+- `release`: after a release PR is merged: the user publishes to npm, then tag and GitHub
+  release. **Claude never runs `npm login` or `npm publish`.**
 
 ## Privacy
 

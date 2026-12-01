@@ -27,6 +27,10 @@ pnpm build       # compile to dist/
 
 `pnpm lint:fix` fixes formatting and import order for you.
 
+CI also runs `pnpm check:package`, which packs dealgate like a release, installs it into an
+empty folder and tries it. Run it yourself if you change packaging, `src/cli/bin.ts` or
+`demo/agent.mjs`.
+
 ## How work is organised
 
 - Work follows [`docs/roadmap.md`](docs/roadmap.md), one step at a time.
@@ -73,10 +77,12 @@ Before asking for review:
 - [ ] All four checks pass locally, and CI passes.
 - [ ] New behaviour has tests, including failure cases.
 - [ ] [`docs/roadmap.md`](docs/roadmap.md) is updated.
+- [ ] User-facing changes have a line under "Unreleased" in [`CHANGELOG.md`](CHANGELOG.md).
 - [ ] [`docs/architecture.md`](docs/architecture.md) is updated if modules or data flow changed.
 - [ ] New decisions have an ADR in [`docs/decisions/`](docs/decisions/README.md).
 
 The maintainer reviews and merges. After a merge, update your `main` and delete the branch.
+Publishing a new version is in [`docs/releasing.md`](docs/releasing.md).
 
 ## Adding an ADR
 
