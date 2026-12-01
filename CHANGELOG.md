@@ -1,0 +1,39 @@
+# Changelog
+
+All notable changes to dealgate are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Before 1.0, a minor release (0.x.0) can include
+breaking changes; they're listed under "Changed" with what to do about them.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+The first release. An AI agent can work a HubSpot account, or a made-up demo CRM, through
+dealgate, and a person approves, rejects or undoes what it does.
+
+### Added
+
+- **Rules file** (`dealgate.yaml`): which objects and fields an agent may create, update or
+  delete, value rules such as "deals over 10,000 need approval", and a limit on changes per
+  request. Anything the file doesn't list is blocked by default.
+- **Before/after diffs** for every change, leaving out fields that don't change.
+- **Approvals:** risky changes wait for a person. Before applying an approved change,
+  dealgate checks that nobody has edited the record since the agent asked.
+- **Undo** for applied changes. An undone create deletes the record; an undone update restores
+  the fields nobody has changed since; an undone delete re-creates the record from a saved copy.
+- **Audit log** of who asked for, approved, rejected and undid each change. It's kept in a local
+  SQLite file, and entries can't be edited or deleted.
+- **MCP server** (`dealgate mcp`) with five tools for agents: `get_rules`, `get_record`,
+  `search_records`, `propose_changes` and `get_change_status`. Agents can only read and change
+  the objects the rules file lists, and can't approve anything themselves.
+- **Command line** for people: `init`, `check`, `pending`, `show`, `approve`, `reject`, `undo`
+  and `log`, with `--json` for scripts.
+- **HubSpot**, through an access token in `HUBSPOT_TOKEN`. Retries never repeat a write that
+  HubSpot may already have made.
+- **Demo mode** (`dealgate init --demo`): a made-up CRM, to try everything without an account.
+- **Library:** the same pieces (`Gate`, `Store`, `parsePolicy`, the connectors and
+  `createMcpServer`) for use from TypeScript or JavaScript.
+
+[Unreleased]: https://github.com/jovenxyz/dealgate/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jovenxyz/dealgate/releases/tag/v0.1.0
