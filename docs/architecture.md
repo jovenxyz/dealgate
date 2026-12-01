@@ -20,7 +20,7 @@ are this way, see [`decisions/`](decisions/README.md).
  (src/crm)                      (src/policy)             (src/store)
       │                                                  requests, changes,
       ▼                                                  snapshots, audit log
- CRM: demo file today (.dealgate/demo-crm.db); HubSpot planned
+ CRM: HubSpot (CRM API v3), or the demo file (.dealgate/demo-crm.db)
 ```
 
 Everything is one npm package (see ADR 0005). The CLI and the MCP server are thin front ends on
@@ -40,6 +40,7 @@ proposes through MCP shows up in `dealgate pending`.
 | `src/crm/connector.ts`    | `Connector` interface (`get`, `search`, `create`, `update`, `delete`), `CrmRecord`, `CrmError`. |
 | `src/crm/memory.ts`       | `MemoryConnector`: fake CRM in memory, for tests.                                               |
 | `src/crm/demo.ts`         | `DemoConnector`: the same behaviour, kept in `.dealgate/demo-crm.db` (`crm: demo`).             |
+| `src/crm/hubspot.ts`      | `HubSpotConnector`: HubSpot's CRM API v3 over `fetch`, with an access token (`crm: hubspot`).   |
 | `src/crm/values.ts`       | Stores values as text like HubSpot; orders record IDs. Shared by both fakes.                    |
 | `src/crm/demo-data.ts`    | `demoRecords()`: made-up companies, contacts, deals.                                            |
 | `src/store/sqlite.ts`     | `loadSqlite()`: loads `node:sqlite`, hiding only its experimental warning.                      |
@@ -55,7 +56,7 @@ proposes through MCP shows up in `dealgate pending`.
 | `src/mcp/describe.ts`     | Plain-language summaries of the rules and of tool results, for the model.                       |
 | `src/index.ts`            | Public exports.                                                                                 |
 
-**Planned:** the HubSpot connector (step 11).
+**Planned:** docs, a demo GIF and v0.1 on npm (step 12).
 
 ## A request, step by step (`Gate.propose`)
 
@@ -126,8 +127,8 @@ Commands: `init [--demo]`, `check`, `pending`, `show`, `approve`, `reject`, `und
   after the command name. The demo CRM lives next to the database.
 - **No stray databases:** every command except `init` refuses to run where there's no dealgate
   data.
-- **No CRM, no claim:** `approve`, `undo` and `mcp` refuse up front when the rules file names a
-  CRM dealgate can't reach yet, so a change is never claimed and then failed for that reason.
+- **No CRM, no claim:** `approve`, `undo` and `mcp` refuse up front when they can't reach the
+  CRM (for HubSpot: no `HUBSPOT_TOKEN`), so a change is never claimed and then failed for that reason.
   `reject`, `pending`, `show` and `log` don't need a CRM.
 - **Output:** plain text, or JSON with `--json`. Errors go to stderr with exit code 1.
 
@@ -144,7 +145,9 @@ starts it. Details are in ADR 0017.
 | `propose_changes`   | A request of creates, updates and deletes through `Gate.propose`; `dryRun`, `requestId`. |
 | `get_change_status` | Where each change is now (waiting, applied, rejected, failed, undone).                   |
 
-- **Reads** are limited to objects listed in the rules file.
+- **Reads and proposals** are limited to objects listed in the rules file (ADRs 0017 and 0019). A
+  proposal for an unlisted object is refused before anything is read, because its result would
+  show the record's current values.
 - **Rules are re-read on every call**, so edits apply without a restart and a broken rules file
   stops writes. If the file names a different CRM from the one the server started with, every
   call fails and asks for a restart.
@@ -153,6 +156,25 @@ starts it. Details are in ADR 0017.
 - **Results:** a plain summary first, then the details as JSON text and as structured content.
   Problems are tool errors with a plain message, never crashes.
 - **stdout carries the protocol**, so the server writes status only to stderr.
+
+## HubSpot (`src/crm/hubspot.ts`)
+
+`HubSpotConnector` uses HubSpot's CRM API v3 with an access token from `HUBSPOT_TOKEN` (ADR 0018).
+
+| Connector call       | HubSpot request                                                          |
+| -------------------- | ------------------------------------------------------------------------ |
+| `get` with fields    | `GET /crm/v3/objects/{type}/{id}?properties=…`                           |
+| `get` without fields | `GET /crm/v3/properties/{type}` (once, cached), then `POST …/batch/read` |
+| `search`             | `POST /crm/v3/objects/{type}/search` (`EQ`, `NOT_HAS_PROPERTY`)          |
+| `create`             | `POST /crm/v3/objects/{type}`                                            |
+| `update`             | `PATCH /crm/v3/objects/{type}/{id}` (an empty string clears a field)     |
+| `delete`             | `DELETE /crm/v3/objects/{type}/{id}` (HubSpot archives the record)       |
+
+- **Retries:** reads after 429, server errors and network problems; writes only after 429.
+  Up to 3 tries, waiting as `Retry-After` says (at most 10 seconds) or 1 then 2 seconds.
+- **Whole records** are the writable properties only, so undoing a delete can re-create them.
+- **Safe URLs:** object types, IDs and property names must match `[A-Za-z0-9_-]+`.
+- **Timeouts:** 30 seconds per request.
 
 ## Storage (`src/store`)
 
@@ -190,13 +212,13 @@ Audit events: `proposed`, `approved`, `rejected`, `applied`, `failed`, `undone`.
 
 ## Errors
 
-| Class         | Codes                                                                                 | Thrown by                         |
-| ------------- | ------------------------------------------------------------------------------------- | --------------------------------- |
-| `PolicyError` | (lists `problems`)                                                                    | Loading or parsing the rules file |
-| `CrmError`    | `not_found`, `unknown_object`                                                         | Connectors, `diffChange`          |
-| `StoreError`  | `duplicate_request`, `snapshot_exists`, `newer_database`                              | `Store`                           |
-| `GateError`   | `invalid_request`, `unknown_change`, `wrong_status`, `record_missing`, `edited_since` | `Gate`                            |
-| `CliError`    | (message only)                                                                        | The CLI                           |
+| Class         | Codes                                                                                                 | Thrown by                         |
+| ------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------- |
+| `PolicyError` | (lists `problems`)                                                                                    | Loading or parsing the rules file |
+| `CrmError`    | `not_found`, `unknown_object`, `unauthorized`, `forbidden`, `rejected`, `rate_limited`, `unavailable` | Connectors, `diffChange`          |
+| `StoreError`  | `duplicate_request`, `snapshot_exists`, `newer_database`                                              | `Store`                           |
+| `GateError`   | `invalid_request`, `unknown_change`, `wrong_status`, `record_missing`, `edited_since`                 | `Gate`                            |
+| `CliError`    | (message only)                                                                                        | The CLI                           |
 
 The CLI prints these as plain messages; the MCP server returns them as tool errors.
 
@@ -210,5 +232,7 @@ The CLI prints these as plain messages; the MCP server returns them as tool erro
   per process.
 - **CLI tests** call `runCli()` with a recording `CliIo` in a temp folder. Creating a project's
   databases is slow on Windows, so each kind of project is created once and copied per test.
+- **HubSpot tests** use a fake HubSpot (`test/crm/fake-hubspot.ts`) passed in as `fetch`. A live
+  test runs only when `HUBSPOT_TOKEN` is set.
 - **MCP tests** connect the SDK's `Client` to the server over `InMemoryTransport`. The
   `dealgate mcp` test passes that transport through `CliIo.mcpTransport`.

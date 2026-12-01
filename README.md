@@ -6,7 +6,7 @@
 
 dealgate sits between AI agents and your CRM. Every change an agent wants to make is checked against your rules, shown as a before/after diff, held for human approval when it's risky, and recorded so it can be undone.
 
-> **Status:** early development. It works end to end with a made-up demo CRM; HubSpot support is next.
+> **Status:** early development. It works end to end with HubSpot and with a made-up demo CRM; v0.1 packaging is next.
 
 ## Planned for v0.1
 
@@ -36,7 +36,7 @@ People review and control changes with the `dealgate` command:
 
 Every command except `mcp` takes `--json` for scripts. `approve`, `reject` and `undo` record your username in the audit log; use `--as <name>` to give another name.
 
-`dealgate init --demo` sets up a made-up CRM with sample companies, contacts and deals, so you can try dealgate without a real CRM account. HubSpot support is next.
+`dealgate init --demo` sets up a made-up CRM with sample companies, contacts and deals, so you can try dealgate without a real CRM account. To use HubSpot, see [Connect HubSpot](#connect-hubspot).
 
 ## Connect an agent
 
@@ -67,7 +67,30 @@ claude mcp add dealgate -- node /path/to/dealgate/dist/cli/bin.js mcp --dir /pat
 }
 ```
 
-The agent gets five tools: `get_rules`, `get_record`, `search_records`, `propose_changes` and `get_change_status`. It can read only the objects your rules file lists, and it can't approve, reject or undo anything. You do that with the commands above, and the audit log shows which agent asked for what.
+The agent gets five tools: `get_rules`, `get_record`, `search_records`, `propose_changes` and `get_change_status`. It can only read, and propose changes to, the objects your rules file lists. It can't approve, reject or undo anything. You do that with the commands above, and the audit log shows which agent asked for what.
+
+## Connect HubSpot
+
+While you try dealgate out, use a free HubSpot developer test account, not your real one.
+
+1. **Get an access token.** In HubSpot, create a [service key](https://developers.hubspot.com/blog/hubspot-service-keys-the-right-api-credential-for-data-integrations) with these scopes, for the objects your rules file lists:
+   - `crm.objects.contacts.read` and `crm.objects.contacts.write` (likewise for `companies` and `deals`)
+   - `crm.schemas.contacts.read` (likewise for `companies` and `deals`), so dealgate can save a whole record before deleting it
+
+   HubSpot stopped allowing new private apps on October 26, 2026. A token from an existing private app works too. If a scope is missing, dealgate passes on HubSpot's message, which names it.
+2. **Point the rules file at HubSpot.** Run `dealgate init`, which writes `crm: hubspot`, then edit `dealgate.yaml` to fit your CRM.
+3. **Give dealgate the token** in the `HUBSPOT_TOKEN` environment variable, wherever dealgate runs. Never put it in `dealgate.yaml` or commit it.
+   - **For CLI commands**, in your terminal: `export HUBSPOT_TOKEN=...`, or in PowerShell `$env:HUBSPOT_TOKEN = "..."`.
+   - **For Claude Code:** `claude mcp add dealgate -e HUBSPOT_TOKEN=... -- node /path/to/dealgate/dist/cli/bin.js mcp --dir /path/to/your-project`
+   - **For Claude Desktop:** add `"env": { "HUBSPOT_TOKEN": "..." }` next to `"args"`.
+
+   Those apps keep the token in their own settings file, so treat that file as private.
+4. **Check it:** `dealgate check` says if the token is missing.
+
+How dealgate treats HubSpot:
+
+- **Retries:** reads are retried when HubSpot is busy or has a hiccup. Writes are retried only when HubSpot says "too many requests". After any other failure, the change is marked failed with "check HubSpot before trying again", so a record is never created twice.
+- **Deletes:** deleting a record archives it in HubSpot. Undoing a delete creates a new record, with a new ID, from the fields that can be written. Links to other records, such as a deal's company, aren't restored.
 
 ## Development
 
