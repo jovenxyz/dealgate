@@ -27,3 +27,7 @@ Thumbs.db
 
 # Personal, machine-specific notes for Claude Code
 CLAUDE.local.md
+
+# The demo recording's packed copy of dealgate
+demo/.build/
+*.tgz
