@@ -4,7 +4,8 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 12, the v0.1 release, is in review. The decisions are in
+- **Now:** step 12, the v0.1 release, is in review in
+  [#12](https://github.com/jovenxyz/dealgate/pull/12). The decisions are in
   [ADR 0020](decisions/0020-npm-package-and-releases.md) (package, license, publishing) and
   [ADR 0021](decisions/0021-demo-gif.md) (demo GIF).
 - **Next:** once step 12 is merged, release 0.1.0 with the `release` skill
@@ -34,7 +35,7 @@ One pull request per step. The user reviews and merges each one.
 | 9    | CLI for people, and demo mode                           | ✅ Merged    | [#9](https://github.com/jovenxyz/dealgate/pull/9)   |
 | 10   | MCP server for agents                                   | ✅ Merged    | [#10](https://github.com/jovenxyz/dealgate/pull/10) |
 | 11   | HubSpot connector                                       | ✅ Merged    | [#11](https://github.com/jovenxyz/dealgate/pull/11) |
-| 12   | Docs, demo GIF, v0.1 on npm                             | 🔄 In review |                                                     |
+| 12   | Docs, demo GIF, v0.1 on npm                             | 🔄 In review | [#12](https://github.com/jovenxyz/dealgate/pull/12) |
 
 ### Step 12: what was agreed
 
