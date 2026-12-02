@@ -177,11 +177,27 @@ describe("check", () => {
         "  CRM           demo",
         "  Default       deny",
         "  Objects       contacts, companies, deals",
+        "  Hidden        (none)",
         "  Rules         2",
         "  Change limit  10 per request",
         "",
       ].join("\n"),
     );
+  });
+
+  it("lists the fields hidden from agents", async () => {
+    useProject("demo");
+    writeFileSync(
+      join(dir, "dealgate.yaml"),
+      "version: 1\ncrm: demo\nobjects:\n  contacts:\n    hidden: [email, phone]\n  deals:\n    hidden: [amount]\n",
+    );
+
+    expect((await dealgate("check")).stdout).toContain(
+      "\n  Hidden        contacts.email, contacts.phone, deals.amount\n",
+    );
+    expect(JSON.parse((await dealgate("check", "--json")).stdout)).toMatchObject({
+      hidden: ["contacts.email", "contacts.phone", "deals.amount"],
+    });
   });
 
   it("notes when the HubSpot token is missing", async () => {
