@@ -44,6 +44,8 @@ async function connect(options: { agent?: string; rules?: string } = {}) {
       isError: result.isError === true,
       text: content[0]?.text ?? "",
       data: result.structuredContent as Record<string, unknown> | undefined,
+      /** Everything the agent gets back, as text, to check that a value appears nowhere. */
+      all: JSON.stringify(result),
     };
   };
   const setRules = (text: string) => {
@@ -293,6 +295,185 @@ describe("get_change_status", () => {
       "- There is no change 99.",
     ]);
     expect(result.data?.missing).toEqual([99]);
+  });
+});
+
+describe("hidden fields", () => {
+  const hidingRules = `version: 1
+crm: demo
+objects:
+  contacts:
+    hidden: [email, phone]
+    create: allow
+    update:
+      allow: [jobtitle]
+    delete: approve
+  companies:
+    hidden: [domain]
+    update: allow
+`;
+  const secretPhone = "+1 512 555 0144";
+
+  /** A server with hidingRules, where contact 101 has a phone number to keep hidden. */
+  async function connectHiding() {
+    const connected = await connect({ rules: hidingRules });
+    await connected.crm.update("contacts", "101", { phone: secretPhone });
+    return connected;
+  }
+
+  it("are listed by get_rules", async () => {
+    const { call } = await connectHiding();
+    const { text } = await call("get_rules");
+
+    expect(text.split("\n").slice(1, 3)).toEqual([
+      "- contacts: create allowed; update allowed for jobtitle; other fields blocked; delete needs approval; hidden from you, so you can't read, search by or change: email, phone.",
+      "- companies: create blocked; update allowed for every field that isn't hidden; delete blocked; hidden from you, so you can't read, search by or change: domain.",
+    ]);
+  });
+
+  it("are left out of records", async () => {
+    const { call } = await connectHiding();
+
+    const record = await call("get_record", { object: "contacts", id: "101" });
+    expect(record.data).toEqual({
+      record: {
+        object: "contacts",
+        id: "101",
+        fields: {
+          firstname: "Maya",
+          lastname: "Chen",
+          jobtitle: "VP Operations",
+          lifecyclestage: "customer",
+        },
+      },
+    });
+
+    const search = await call("search_records", { object: "contacts" });
+    expect(search.text).toBe("Found 4 contacts records.");
+    expect(search.all).not.toContain("@");
+    expect(search.all).not.toContain(secretPhone);
+  });
+
+  it("can't be asked for by name, in any case", async () => {
+    const { call } = await connectHiding();
+
+    const read = await call("get_record", {
+      object: "contacts",
+      id: "101",
+      fields: ["firstname", "Email", "phone"],
+    });
+    expect(read).toMatchObject({
+      isError: true,
+      text: "Reading contacts.Email, contacts.phone isn't allowed: they're hidden from agents by the rules file. Ask again without the hidden fields.",
+    });
+    expect(read.all).not.toContain(secretPhone);
+
+    // Whether a search matches would give the value away.
+    const search = await call("search_records", {
+      object: "contacts",
+      where: { PHONE: secretPhone },
+    });
+    expect(search).toMatchObject({
+      isError: true,
+      text: "Searching by contacts.PHONE isn't allowed: it's hidden from agents by the rules file. Search by other fields.",
+    });
+  });
+
+  it("can't be changed, and nothing in the request runs", async () => {
+    const { call, store, crm } = await connectHiding();
+    const result = await call("propose_changes", {
+      changes: [
+        { action: "update", object: "contacts", recordId: "101", fields: { jobtitle: "COO" } },
+        {
+          action: "update",
+          object: "contacts",
+          recordId: "101",
+          fields: { jobtitle: "CEO", Phone: null },
+        },
+        {
+          action: "create",
+          object: "contacts",
+          fields: { firstname: "Ada", email: "a@x.example" },
+        },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      isError: true,
+      text: "Changing contacts.Phone, contacts.email isn't allowed: they're hidden from agents by the rules file. Nothing was run. Call get_rules to see what you can change.",
+    });
+    expect(result.all).not.toContain(secretPhone);
+    expect(store.listChanges()).toEqual([]);
+    expect((await crm.get("contacts", "101"))?.fields).toMatchObject({
+      jobtitle: "VP Operations",
+      phone: secretPhone,
+    });
+  });
+
+  it("are left out of a delete's before and after, and its status, but people see them", async () => {
+    const { call, store, crm } = await connectHiding();
+    const proposed = await call("propose_changes", {
+      changes: [{ action: "delete", object: "contacts", recordId: "101" }],
+    });
+
+    expect(proposed.text).toContain("waiting for a person to approve it");
+    const [shown] = (proposed.data?.changes ?? []) as { diff: { field: string }[] }[];
+    expect(shown?.diff.map((f) => f.field)).toEqual([
+      "firstname",
+      "lastname",
+      "jobtitle",
+      "lifecyclestage",
+    ]);
+    expect(proposed.all).not.toContain("@");
+    expect(proposed.all).not.toContain(secretPhone);
+    expect((await call("get_change_status", { ids: [1] })).all).not.toContain("@");
+    expect(store.getChange(1)?.diff.map((f) => f.field)).toContain("email");
+
+    // Someone edits the hidden email, so the approval fails and says why, without the values.
+    await crm.update("contacts", "101", { email: "maya@new.example" });
+    await new Gate({ policy: parsePolicy(hidingRules), store, connector: crm }).approve(1, "maya");
+    const failed = await call("get_change_status", { ids: [1] });
+    expect(failed.text).toBe(
+      "- Change 1 (delete contacts 101): failed. The record changed after this change was proposed: contacts.email has changed (it's hidden, so its value isn't shown). Nothing was written. Ask the agent to try again if the change is still wanted.",
+    );
+    expect(failed.all).not.toContain("@");
+  });
+
+  it("are left out of changes made before they were hidden", async () => {
+    const { call, setRules } = await connect();
+    await call("propose_changes", {
+      changes: [
+        {
+          action: "update",
+          object: "contacts",
+          recordId: "102",
+          fields: { phone: "+1 303 555 0142", lifecyclestage: "customer" },
+        },
+      ],
+    });
+
+    setRules(hidingRules);
+    const status = await call("get_change_status", { ids: [1] });
+    const [change] = (status.data?.changes ?? []) as {
+      change: { fields: Record<string, unknown> };
+      diff: { field: string }[];
+      reasons: { field?: string }[];
+    }[];
+    expect(change?.change.fields).toEqual({ lifecyclestage: "customer" });
+    expect(change?.diff.map((f) => f.field)).toEqual(["lifecyclestage"]);
+    expect(change?.reasons.map((r) => r.field)).toEqual(["lifecyclestage"]);
+    expect(status.all).not.toContain("555 0142");
+  });
+
+  it("need a working rules file to check on changes", async () => {
+    const { call, setRules } = await connect();
+    await call("propose_changes", { changes: [moveStage] });
+
+    setRules("version: 1\ncrm: demo\nobjects:\n  deals:\n    updte: allow\n");
+    expect(await call("get_change_status", { ids: [1] })).toMatchObject({
+      isError: true,
+      text: expect.stringContaining('objects.deals: unknown key "updte"'),
+    });
   });
 });
 

@@ -1,8 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
+import type { Change } from "../change.js";
 import { type Connector, CrmError } from "../crm/connector.js";
+import type { FieldChange } from "../diff.js";
 import { Gate, GateError } from "../gate/gate.js";
+import type { Reason } from "../policy/evaluate.js";
+import { hideFields, isHiddenField } from "../policy/hidden.js";
 import { PolicyError } from "../policy/load.js";
 import type { Policy } from "../policy/schema.js";
 import { type Store, StoreError } from "../store/store.js";
@@ -51,7 +55,9 @@ const change = z.discriminatedUnion("action", [
 
 /**
  * The MCP server agents connect to. Reads go straight to the CRM (only for objects the rules
- * list); writes go through the gate, so they're checked, held or blocked, and logged.
+ * list); writes go through the gate, so they're checked, held or blocked, and logged. Fields
+ * the rules hide are left out of everything the agent gets back, and requests that name one
+ * are refused.
  */
 export function createMcpServer(options: McpServerOptions): McpServer {
   const server = new McpServer({ name: "dealgate", version: options.version }, { instructions });
@@ -69,12 +75,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     return loaded;
   };
 
-  const readable = async (object: string): Promise<void> => {
-    if (!Object.hasOwn((await policy()).objects, object)) {
+  /** The rules, after checking that the agent may read `object`. */
+  const readable = async (object: string): Promise<Policy> => {
+    const rules = await policy();
+    if (!Object.hasOwn(rules.objects, object)) {
       throw new ToolError(
         `Reading ${object} isn't allowed: it isn't listed in the rules file. Call get_rules to see what you can read.`,
       );
     }
+    return rules;
   };
 
   server.registerTool(
@@ -111,12 +120,17 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     },
     (args) =>
       respond(async () => {
-        await readable(args.object);
+        const rules = await readable(args.object);
+        const asked = (args.fields ?? []).map((f) => [args.object, f] as const);
+        refuseHidden(rules, asked, "Reading", "Ask again without the hidden fields.");
         const record = await connector.get(args.object, args.id, args.fields);
         if (record === undefined) {
           throw new ToolError(`There is no ${args.object} record with ID ${args.id}.`);
         }
-        return { summary: `Found ${args.object} ${args.id}.`, details: { record } };
+        return {
+          summary: `Found ${args.object} ${args.id}.`,
+          details: { record: hideFields(rules, record) },
+        };
       }),
   );
 
@@ -141,11 +155,15 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     },
     (args) =>
       respond(async () => {
-        await readable(args.object);
-        const records = await connector.search(args.object, {
+        const rules = await readable(args.object);
+        // A search by a hidden field would tell the agent its value, by what matches.
+        const where = Object.keys(args.where ?? {}).map((f) => [args.object, f] as const);
+        refuseHidden(rules, where, "Searching by", "Search by other fields.");
+        const found = await connector.search(args.object, {
           ...(args.where === undefined ? {} : { where: args.where }),
           limit: args.limit ?? 100,
         });
+        const records = found.map((record) => hideFields(rules, record));
         const noun = records.length === 1 ? "record" : "records";
         return { summary: `Found ${records.length} ${args.object} ${noun}.`, details: { records } };
       }),
@@ -187,6 +205,16 @@ export function createMcpServer(options: McpServerOptions): McpServer {
             `Changing ${unlisted.join(", ")} isn't allowed: ${unlisted.length === 1 ? "it isn't" : "they aren't"} listed in the rules file. Nothing was run. Call get_rules to see what you can change.`,
           );
         }
+        // For the same reason, and because an agent can't change what it can't see, changes
+        // that set a hidden field are refused before anything is read too.
+        refuseHidden(
+          rules,
+          args.changes.flatMap((c) =>
+            c.action === "delete" ? [] : Object.keys(c.fields).map((f) => [c.object, f] as const),
+          ),
+          "Changing",
+          "Nothing was run. Call get_rules to see what you can change.",
+        );
 
         const gate = new Gate({ policy: rules, connector, store });
         const result = await gate.propose({
@@ -195,7 +223,8 @@ export function createMcpServer(options: McpServerOptions): McpServer {
           ...(args.requestId === undefined ? {} : { requestId: args.requestId }),
           ...(args.dryRun === undefined ? {} : { dryRun: args.dryRun }),
         });
-        return { summary: describeProposal(result), details: { ...result } };
+        const shown = { ...result, changes: result.changes.map((c) => withoutHidden(rules, c)) };
+        return { summary: describeProposal(shown), details: { ...shown } };
       }),
   );
 
@@ -216,13 +245,61 @@ export function createMcpServer(options: McpServerOptions): McpServer {
     },
     (args) =>
       respond(async () => {
-        const found = args.ids.flatMap((id) => store.getChange(id) ?? []);
+        const rules = await policy();
+        const found = args.ids
+          .flatMap((id) => store.getChange(id) ?? [])
+          .map((change) => withoutHidden(rules, change));
         const missing = args.ids.filter((id) => !found.some((change) => change.id === id));
         return { summary: describeStatuses(found, missing), details: { changes: found, missing } };
       }),
   );
 
   return server;
+}
+
+/**
+ * Refuses a request that names hidden fields, such as asking to read them. `fields` are
+ * `[object, field]` pairs. The message says which fields, then `next`: what the agent can do
+ * instead.
+ */
+function refuseHidden(
+  rules: Policy,
+  fields: readonly (readonly [object: string, field: string])[],
+  action: string,
+  next: string,
+): void {
+  const hidden = fields.filter(([object, field]) => isHiddenField(rules, object, field));
+  if (hidden.length === 0) return;
+  const names = [...new Set(hidden.map(([object, field]) => `${object}.${field}`))];
+  const they = names.length === 1 ? "it's" : "they're";
+  throw new ToolError(
+    `${action} ${names.join(", ")} isn't allowed: ${they} hidden from agents by the rules file. ${next}`,
+  );
+}
+
+/**
+ * A change without hidden fields: in its values, its before/after and its reasons (a rule's
+ * reason can quote a value). Agents can't set hidden fields, but a delete's before/after
+ * lists every field, and a stored change may be from before a field was hidden.
+ */
+function withoutHidden<T extends { change: Change; diff: FieldChange[]; reasons: Reason[] }>(
+  rules: Policy,
+  item: T,
+): T {
+  const { change } = item;
+  const shown = (field: string) => !isHiddenField(rules, change.object, field);
+  return {
+    ...item,
+    change:
+      change.action === "delete"
+        ? change
+        : {
+            ...change,
+            fields: Object.fromEntries(Object.entries(change.fields).filter(([f]) => shown(f))),
+          },
+    diff: item.diff.filter((f) => shown(f.field)),
+    reasons: item.reasons.filter((r) => r.field === undefined || shown(r.field)),
+  };
 }
 
 interface ToolOutput {

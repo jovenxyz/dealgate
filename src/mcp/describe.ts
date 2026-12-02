@@ -17,12 +17,14 @@ export function describeRules(policy: Policy): string {
     lines.push("No objects are listed, so you can't read or change anything.");
   }
   for (const [object, rules] of objects) {
+    const hidden = rules.hidden ?? [];
     const parts = [`create ${describeDecision(rules.create ?? policy.default)}`];
     const update = rules.update;
     if (update === undefined) {
       parts.push(`update ${describeDecision(policy.default)}`);
     } else if (typeof update === "string") {
-      parts.push(`update ${describeDecision(update)} for every field`);
+      const which = hidden.length > 0 ? "every field that isn't hidden" : "every field";
+      parts.push(`update ${describeDecision(update)} for ${which}`);
     } else {
       if (update.allow?.length) parts.push(`update allowed for ${update.allow.join(", ")}`);
       if (update.approve?.length)
@@ -31,6 +33,9 @@ export function describeRules(policy: Policy): string {
       parts.push(`other fields ${describeDecision(policy.default)}`);
     }
     parts.push(`delete ${describeDecision(rules.delete ?? policy.default)}`);
+    if (hidden.length > 0) {
+      parts.push(`hidden from you, so you can't read, search by or change: ${hidden.join(", ")}`);
+    }
     lines.push(`- ${object}: ${parts.join("; ")}.`);
   }
 
