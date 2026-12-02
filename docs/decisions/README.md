@@ -26,6 +26,7 @@ They answer "why is it like this?" for people and for future Claude sessions.
 | [0019](0019-agents-only-touch-listed-objects.md) | Agents can only propose changes to objects the rules file lists         | Accepted | 2026-12-01 |
 | [0020](0020-npm-package-and-releases.md)         | Publish to npm by hand, under Apache-2.0, with a checked package        | Accepted | 2026-12-01 |
 | [0021](0021-demo-gif.md)                         | Record the demo GIF from a script, with VHS in Docker                   | Accepted | 2026-12-01 |
+| [0022](0022-hidden-fields.md)                    | Hidden fields: agents can't read, search by or change them              | Accepted | 2026-12-02 |
 
 ## Adding an ADR
 

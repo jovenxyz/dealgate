@@ -7,6 +7,21 @@ breaking changes; they're listed under "Changed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- **Hidden fields:** list fields under `objects.<name>.hidden` in `dealgate.yaml` to keep them
+  from agents. Agents can't read them, search by them or change them, and they're left out of
+  every record and change the MCP server returns. Names match ignoring case. People still see
+  them, and `dealgate check` lists them.
+- The library exports `hiddenFields`, `isHiddenField` and `hideFields`.
+
+### Changed
+
+- When an approved change fails because the record changed since, the message no longer shows
+  the values of hidden fields.
+- `get_change_status` now reads the rules file, like the other tools, so a broken rules file
+  stops it too.
+
 ## [0.1.0] - 2026-12-01
 
 The first release. An AI agent can work a HubSpot account, or a made-up demo CRM, through

@@ -327,6 +327,27 @@ describe("approve", () => {
     expect(store.listAudit().map((e) => e.event)).toEqual(["proposed", "approved", "failed"]);
   });
 
+  it("doesn't show hidden fields' values when saying what changed since", async () => {
+    // Agents read this message through get_change_status, so hidden values stay out of it.
+    const { crm, store } = setup();
+    const hiding = parsePolicy(
+      "version: 1\ncrm: hubspot\nobjects:\n  contacts:\n    hidden: [EMAIL]\n    delete: approve\n",
+    );
+    const gate = new Gate({ policy: hiding, connector: crm, store });
+    await gate.propose({
+      agent,
+      changes: [{ action: "delete", object: "contacts", recordId: "101" }],
+    });
+    await crm.update("contacts", "101", { email: "maya@new.example", jobtitle: "COO" });
+
+    const result = await gate.approve(1, "maya");
+
+    expect(result.error).toBe(
+      `The record changed after this change was proposed: contacts.email has changed (it's hidden, so its value isn't shown); contacts.jobtitle is now "COO" (it was "VP Operations"). Nothing was written. Ask the agent to try again if the change is still wanted.`,
+    );
+    expect(await crm.get("contacts", "101")).toBeDefined();
+  });
+
   it("writes nothing if the record was deleted since", async () => {
     const { crm, gate } = setup();
     await gate.propose({ agent, changes: [updateDeal({ dealstage: "decisionmakerboughtin" })] });

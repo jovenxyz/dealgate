@@ -2,6 +2,7 @@ import type { Change, FieldValue } from "../change.js";
 import type { Connector, CrmRecord } from "../crm/connector.js";
 import { type Diff, diffChange, type FieldChange, sameValue } from "../diff.js";
 import { type Decision, evaluateChanges, type Reason, strictest } from "../policy/evaluate.js";
+import { isHiddenField } from "../policy/hidden.js";
 import type { Policy } from "../policy/schema.js";
 import {
   type ChangeStatus,
@@ -424,7 +425,7 @@ export class Gate {
             `The ${change.object} record ${change.recordId} no longer exists. Nothing was written.`,
           );
         }
-        assertUnchanged(record, stored.diff);
+        assertUnchanged(this.#policy, record, stored.diff);
       }
 
       if (record !== undefined) this.#store.saveSnapshot(id, record);
@@ -492,15 +493,19 @@ export class Gate {
   }
 }
 
-/** Throws if the record no longer has the "before" values the change was proposed against. */
-function assertUnchanged(record: CrmRecord, diff: readonly FieldChange[]): void {
+/**
+ * Throws if the record no longer has the "before" values the change was proposed against.
+ * Agents can read the message (through the MCP server), so it leaves out hidden fields' values.
+ */
+function assertUnchanged(policy: Policy, record: CrmRecord, diff: readonly FieldChange[]): void {
   const changed = diff.filter((f) => !sameValue(fieldValue(record, f.field), f.before));
   if (changed.length === 0) return;
 
   const details = changed
-    .map(
-      (f) =>
-        `${record.object}.${f.field} is now ${show(fieldValue(record, f.field))} (it was ${show(f.before)})`,
+    .map((f) =>
+      isHiddenField(policy, record.object, f.field)
+        ? `${record.object}.${f.field} has changed (it's hidden, so its value isn't shown)`
+        : `${record.object}.${f.field} is now ${show(fieldValue(record, f.field))} (it was ${show(f.before)})`,
     )
     .join("; ");
   throw new GateError(

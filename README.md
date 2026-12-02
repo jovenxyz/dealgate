@@ -18,6 +18,7 @@ dealgate sits between AI agents and your CRM. Every change an agent wants to mak
 
 - **One way in for agents:** an MCP server for Claude Code, Claude Desktop and other MCP apps
 - **Rules:** a YAML file says which objects and fields an agent may change, and which changes need a person
+- **Hidden fields:** keep fields such as personal details away from agents completely
 - **Dry runs:** an agent can see what a change would do before asking for it
 - **Approvals:** risky changes wait until a person approves them
 - **Undo:** roll back an applied change with one command
@@ -104,7 +105,7 @@ claude mcp add dealgate -- dealgate mcp --dir /path/to/your-project
 
 On Windows, if the app can't start `dealgate`, run it through `cmd`. For Claude Code, put `cmd /c` before `dealgate`. In Claude Desktop's settings, use `"command": "cmd"` and put `"/c", "dealgate"` at the start of `"args"`.
 
-The agent gets five tools: `get_rules`, `get_record`, `search_records`, `propose_changes` and `get_change_status`. It can only read, and propose changes to, the objects your rules file lists. It can't approve, reject or undo anything. You do that with the commands above, and the audit log shows which agent asked for what.
+The agent gets five tools: `get_rules`, `get_record`, `search_records`, `propose_changes` and `get_change_status`. It can only read, and propose changes to, the objects your rules file lists. Fields you list under `hidden` for an object are kept from it completely: it can't read them, search by them or change them. It can't approve, reject or undo anything. You do that with the commands above, and the audit log shows which agent asked for what.
 
 ## Connect HubSpot
 

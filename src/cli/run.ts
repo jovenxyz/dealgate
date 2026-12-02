@@ -8,6 +8,7 @@ import { CrmError } from "../crm/connector.js";
 import { DemoConnector } from "../crm/demo.js";
 import { GateError } from "../gate/gate.js";
 import { createMcpServer } from "../mcp/server.js";
+import { hiddenFields } from "../policy/hidden.js";
 import { PolicyError } from "../policy/load.js";
 import { StoreError } from "../store/store.js";
 import {
@@ -274,6 +275,9 @@ class Cli {
     try {
       const policy = await readPolicy(paths);
       const objects = Object.keys(policy.objects);
+      const hidden = objects.flatMap((object) =>
+        hiddenFields(policy, object).map((field) => `${object}.${field}`),
+      );
       const limit = policy.limits.maxChangesPerRequest;
       if (options.json) {
         this.printJson({
@@ -281,6 +285,7 @@ class Cli {
           crm: policy.crm,
           default: policy.default,
           objects,
+          hidden,
           rules: policy.rules.length,
           maxChangesPerRequest: limit ?? null,
         });
@@ -290,6 +295,7 @@ class Cli {
       this.print(`  CRM           ${policy.crm}`);
       this.print(`  Default       ${policy.default}`);
       this.print(`  Objects       ${objects.length > 0 ? objects.join(", ") : "(none)"}`);
+      this.print(`  Hidden        ${hidden.length > 0 ? hidden.join(", ") : "(none)"}`);
       this.print(`  Rules         ${policy.rules.length}`);
       this.print(`  Change limit  ${limit === undefined ? "none" : `${limit} per request`}`);
       if (policy.crm === "hubspot" && !this.#access().env.HUBSPOT_TOKEN?.trim()) {
