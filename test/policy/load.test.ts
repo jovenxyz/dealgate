@@ -101,6 +101,29 @@ describe("parsePolicy", () => {
     ]);
   });
 
+  it("accepts hidden fields, including ones agents are blocked from changing", () => {
+    const text = `${header}objects:\n  contacts:\n    hidden: [mobilephone, address]\n    update:\n      allow: [firstname]\n      deny: [address]\n`;
+    expect(parsePolicy(text).objects.contacts?.hidden).toEqual(["mobilephone", "address"]);
+  });
+
+  it("rejects a hidden field that agents may change, ignoring case", () => {
+    const text = `${header}objects:\n  contacts:\n    hidden: [mobilephone, Address]\n    update:\n      allow: [firstname, address]\n      approve: [MOBILEPHONE]\n`;
+    expect(problemsOf(text)).toEqual([
+      `objects.contacts.update.allow[1]: "address" is hidden, so agents can't change it; remove it from hidden or from update.allow`,
+      `objects.contacts.update.approve[0]: "MOBILEPHONE" is hidden, so agents can't change it; remove it from hidden or from update.approve`,
+    ]);
+  });
+
+  it("requires hidden to be a list of field names", () => {
+    expect(problemsOf(`${header}objects:\n  contacts:\n    hidden: address\n`)).toEqual([
+      "objects.contacts.hidden: must be a list of field names",
+    ]);
+    expect(problemsOf(`${header}objects:\n  contacts:\n    hidden: [1, ""]\n`)).toEqual([
+      "objects.contacts.hidden[0]: must be a field name",
+      "objects.contacts.hidden[1]: must not be empty",
+    ]);
+  });
+
   it("requires exactly one comparison per rule", () => {
     const none = `${header}rules:\n  - when: { object: deals, field: amount }\n    decision: approve\n`;
     expect(problemsOf(none)).toEqual([

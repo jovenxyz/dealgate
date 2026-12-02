@@ -27,6 +27,9 @@ default: deny
 
 objects:
   contacts:
+    # Fields agents can't read, search by or change, such as personal details. People
+    # still see them. To hide some, uncomment this line and list your own:
+    # hidden: [mobilephone, address]
     create: allow
     update:
       allow: [firstname, lastname, phone, jobtitle]

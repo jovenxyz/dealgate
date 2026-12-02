@@ -41,18 +41,38 @@ const fieldRules = z
     }
   });
 
-const objectRules = z.strictObject(
-  {
-    create: decision.optional(),
-    update: z
-      .union([decision, fieldRules], {
-        error: 'must be "allow", "approve", "deny", or field lists under allow, approve and deny',
-      })
-      .optional(),
-    delete: decision.optional(),
-  },
-  { error: "must be a map with create, update and delete settings" },
-);
+const objectRules = z
+  .strictObject(
+    {
+      // Fields agents can't read or change. Names match ignoring case (see hidden.ts).
+      hidden: fieldList.optional(),
+      create: decision.optional(),
+      update: z
+        .union([decision, fieldRules], {
+          error: 'must be "allow", "approve", "deny", or field lists under allow, approve and deny',
+        })
+        .optional(),
+      delete: decision.optional(),
+    },
+    { error: "must be a map with hidden, create, update and delete settings" },
+  )
+  .superRefine((rules, ctx) => {
+    // Agents can't change hidden fields, so letting them would be a contradiction. (Listing a
+    // hidden field under deny is fine: it says the same thing.)
+    if (rules.hidden === undefined || typeof rules.update !== "object") return;
+    const hidden = new Set(rules.hidden.map((field) => field.toLowerCase()));
+    for (const list of ["allow", "approve"] as const) {
+      for (const [index, field] of (rules.update[list] ?? []).entries()) {
+        if (hidden.has(field.toLowerCase())) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["update", list, index],
+            message: `"${field}" is hidden, so agents can't change it; remove it from hidden or from update.${list}`,
+          });
+        }
+      }
+    }
+  });
 
 const comparisons = ["greaterThan", "lessThan", "equals"] as const;
 
