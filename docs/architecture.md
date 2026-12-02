@@ -36,6 +36,7 @@ proposes through MCP shows up in `dealgate pending`.
 | `src/policy/schema.ts`    | Zod schema for `dealgate.yaml`; fills in defaults.                                              |
 | `src/policy/load.ts`      | `parsePolicy`, `loadPolicy`; `PolicyError` lists every problem with its location.               |
 | `src/policy/evaluate.ts`  | `evaluateChange`, `evaluateChanges`, `strictest`: allow / approve / deny with reasons.          |
+| `src/policy/hidden.ts`    | `hiddenFields`, `isHiddenField`, `hideFields`: fields agents can't see (names ignore case).     |
 | `src/diff.ts`             | `diffChange` builds before/after per field and drops unchanged fields; `sameValue`.             |
 | `src/crm/connector.ts`    | `Connector` interface (`get`, `search`, `create`, `update`, `delete`), `CrmRecord`, `CrmError`. |
 | `src/crm/memory.ts`       | `MemoryConnector`: fake CRM in memory, for tests.                                               |
@@ -123,8 +124,8 @@ never written twice. A change stuck in `applying` means a process stopped partwa
 
 - **approve(id, actor):** claims the change (`pending` → `applying`), then reads the record
   again. If any field no longer has the "before" value it had when the agent asked, nothing is
-  written and the change is `failed` with a message naming the fields. Otherwise it applies the
-  change as above.
+  written and the change is `failed` with a message naming the fields. It shows their values,
+  except for hidden fields, because agents can read it. Otherwise it applies the change as above.
 - **reject(id, actor, note?):** `pending` → `rejected`. The note goes in the audit entry.
 - **undo(id, actor):** only for `applied` changes.
   - update: restores each field that still holds dealgate's value; fields edited since are
@@ -168,6 +169,8 @@ starts it. Details are in ADR 0017.
 - **Reads and proposals** are limited to objects listed in the rules file (ADRs 0017 and 0019). A
   proposal for an unlisted object is refused before anything is read, because its result would
   show the record's current values.
+- **Hidden fields** (ADR 0022) are left out of every record and change the server returns.
+  Asking to read one, search by one or set one is refused before anything is read.
 - **Rules are re-read on every call**, so edits apply without a restart and a broken rules file
   stops writes. If the file names a different CRM from the one the server started with, every
   call fails and asks for a restart.
@@ -223,6 +226,8 @@ Audit events: `proposed`, `approved`, `rejected`, `applied`, `failed`, `undone`.
 - **CRM:** `crm: hubspot` or `crm: demo`.
 - **Field lists:** `objects.<name>.create|update|delete` set allow / approve / deny. `update` can
   instead hold field lists under `allow`, `approve` and `deny`.
+- **Hidden fields:** `objects.<name>.hidden` lists fields agents can't read, search by or
+  change. They can't also be under `update.allow` or `update.approve`.
 - **Default:** anything not listed gets `default`, which is `deny` unless set to `approve`.
 - **Rules:** `rules` compare values (`greaterThan`, `lessThan`, `equals`) and set `decision`
   to `approve` or `deny`. They can only make a decision stricter. Number rules apply to values
