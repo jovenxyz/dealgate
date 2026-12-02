@@ -4,7 +4,8 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 13, hidden fields, is being built on `feat/hidden-fields`. The decisions are in
+- **Now:** step 13, hidden fields, is in review in
+  [#13](https://github.com/jovenxyz/dealgate/pull/13). The decisions are in
   [ADR 0022](decisions/0022-hidden-fields.md).
 - **Next:** once step 13 is merged, decide whether to release it as 0.2.0, then choose the
   next step from the list below.
@@ -47,9 +48,9 @@ held, approved and undone. That flow is also the README demo.
 
 Steps are picked one at a time from the list below.
 
-| Step | What                                                  | Status         | PR  |
-| ---- | ----------------------------------------------------- | -------------- | --- |
-| 13   | Hidden fields: agents can't read, search by or change | 🔄 In progress | —   |
+| Step | What                                                  | Status       | PR                                                  |
+| ---- | ----------------------------------------------------- | ------------ | --------------------------------------------------- |
+| 13   | Hidden fields: agents can't read, search by or change | 🔄 In review | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
 
 ### Step 13: what was agreed
 
