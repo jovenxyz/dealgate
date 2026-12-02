@@ -4,7 +4,8 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** the 0.2.0 release pull request (hidden fields, from step 13) is in review.
+- **Now:** the 0.2.0 release (hidden fields, from step 13) is in review in
+  [#14](https://github.com/jovenxyz/dealgate/pull/14).
 - **Next:**
   - Once it's merged, the maintainer publishes 0.2.0 to npm, then it gets a tag and a GitHub
     release ([releasing.md](releasing.md)).
