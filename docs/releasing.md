@@ -36,10 +36,15 @@ pnpm publish
 uncommitted changes or isn't on `main`. If npm asks for a one-time code, run it again with
 `--otp <code>`.
 
-Check it worked:
+npm may hold the version as a **staged publish**: `pnpm publish` reports success, but the
+version isn't installable yet. Approve it on npmjs.com, under your account's **Staged
+Packages**, with two-factor authentication. (npm 11.15 or newer can also do it with
+`npm stage list` and `npm stage approve <id>`.)
+
+Check it worked. `latest` should be the new version:
 
 ```sh
-npm view dealgate version
+npm view dealgate dist-tags
 npx dealgate@<version> --version
 ```
 
@@ -55,6 +60,13 @@ gh release create v<version> --title "dealgate <version>" --notes-file <notes-fi
 
 ## If something goes wrong
 
+- **"403 Forbidden ... Two-factor authentication ... is required to publish":** turn on
+  two-factor authentication for the npm account, then publish again. Don't create a token
+  that bypasses it.
+- **"Published", but `npm view dealgate@<version>` finds nothing:** it's a staged publish
+  waiting for approval (see step 2).
+- **A `0.0.0-stage` version appears:** npm creates this placeholder when a package's first
+  publish is staged. 0.1.0 had one; it's deprecated, so nobody installs it by mistake.
 - **The publish failed halfway:** run `npm view dealgate versions`. If the version isn't
   there, fix the cause and publish again.
 - **A bad version is out:** don't unpublish it. Publish a fixed patch release, then mark the

@@ -16,7 +16,12 @@ Follow [`docs/releasing.md`](../../../docs/releasing.md). **Never run `npm login
    `pnpm check:package`.
 3. **Hand over the publish.** Give the user the commands from step 2 of `docs/releasing.md`,
    with the real version filled in. Then wait until they say it's published.
-4. **Confirm it's on npm** with `npm view dealgate@<version> version`.
+4. **Confirm it's on npm** with `npm view dealgate@<version> version`, and check that
+   `npm view dealgate dist-tags` shows the new version as `latest`.
+   - If the version isn't there, it's probably a staged publish. Ask the user to approve it
+     on npmjs.com (step 2 of `docs/releasing.md`), then check again.
+   - If the user pastes a 403 about two-factor authentication, they need to turn it on for
+     the npm account. Never suggest a token that bypasses it.
 5. **Ask before tagging.** A tag and a GitHub release are public. After the user says yes:
    - Write the version's section of `CHANGELOG.md` to a notes file in the scratchpad, not in
      the repo.
