@@ -12,7 +12,7 @@ dealgate sits between AI agents and your CRM. Every change an agent wants to mak
 
 <sub>The agent here is a scripted stand-in for Claude ([`demo/agent.mjs`](demo/agent.mjs)) that talks to dealgate over MCP. The CRM is the made-up demo one.</sub>
 
-> **Status:** v0.1, the first release. It works with HubSpot, and with a made-up demo CRM for trying it out. Expect changes before 1.0; the [changelog](CHANGELOG.md) lists them.
+> **Status:** early (0.x). It works with HubSpot, and with a made-up demo CRM for trying it out. Expect changes before 1.0; the [changelog](CHANGELOG.md) lists them.
 
 ## What it does
 
@@ -75,10 +75,11 @@ People review and control changes with the `dealgate` command:
 | `dealgate approve <id>...`         | Approve changes and write them to the CRM                            |
 | `dealgate reject <id>... [--note]` | Reject changes; nothing is written                                   |
 | `dealgate undo <id>...`            | Roll back applied changes                                            |
+| `dealgate resolve <id>`            | Settle a change that got stuck because dealgate stopped partway      |
 | `dealgate log`                     | Show the audit log                                                   |
 | `dealgate mcp [--agent <name>]`    | Run the MCP server that agents connect to                            |
 
-Every command works on the project in the current folder, or the one `--dir` names. Every command except `mcp` takes `--json` for scripts. `approve`, `reject` and `undo` record your username in the audit log; use `--as <name>` to give another name.
+Every command works on the project in the current folder, or the one `--dir` names. Every command except `mcp` takes `--json` for scripts. `approve`, `reject`, `undo` and `resolve` record your username in the audit log; use `--as <name>` to give another name.
 
 ## Connect an agent
 

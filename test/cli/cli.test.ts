@@ -5,6 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Change } from "../../src/change.js";
+import { describeStuck } from "../../src/cli/format.js";
 import { type CliIo, runCli } from "../../src/cli/run.js";
 import { rulesTemplate } from "../../src/cli/templates.js";
 import {
@@ -15,7 +16,7 @@ import {
   HubSpotConnector,
   MemoryConnector,
 } from "../../src/crm/index.js";
-import { Gate } from "../../src/gate/index.js";
+import { Gate, type StuckCheck } from "../../src/gate/index.js";
 import { loadPolicy } from "../../src/policy/index.js";
 import { Store } from "../../src/store/index.js";
 import { fakeHubSpot, fakeToken } from "../crm/fake-hubspot.js";
@@ -463,6 +464,144 @@ describe("undo", () => {
   });
 });
 
+describe("resolve", () => {
+  /** Leaves change 1 stuck, as if dealgate stopped while writing it. */
+  async function getStuck({ written }: { written: boolean }, change: Change = moveStage) {
+    await propose([change]);
+    const store = Store.openInProject(dir, { now });
+    const crm = DemoConnector.open(demoCrmPathFor(dir));
+    try {
+      store.setStatus(1, { from: ["pending", "applied"], to: "applying" });
+      if (change.action === "update") {
+        const record = await crm.get(change.object, change.recordId, Object.keys(change.fields));
+        if (record !== undefined) store.saveSnapshot(1, record);
+        if (written) await crm.update(change.object, change.recordId, change.fields);
+      }
+    } finally {
+      crm.close();
+      store.close();
+    }
+    time += 10 * 60_000;
+  }
+
+  it("pending warns about stuck changes, and keeps its JSON a list of waiting ones", async () => {
+    useProject("demo");
+    await getStuck({ written: true });
+    const result = await dealgate("pending");
+
+    expect(result).toMatchObject({ code: 0, stdout: "Nothing is waiting for approval.\n" });
+    expect(result.stderr).toContain("Stuck while being applied for more than 5 minutes");
+    expect(result.stderr).toContain("1   sales-assistant  update deals 301");
+    expect(result.stderr).toContain('Run "dealgate resolve <id>"');
+    expect(JSON.parse((await dealgate("pending", "--json")).stdout)).toEqual([]);
+  });
+
+  it("shows what the CRM has, then marks the change applied", async () => {
+    useProject("demo");
+    await getStuck({ written: true });
+
+    const check = await dealgate("resolve", "1");
+    expect(check).toMatchObject({ code: 0, stderr: "" });
+    expect(check.stdout).toBe(
+      [
+        "Change 1 got stuck while being applied: update deals 301.",
+        "",
+        "  Field      Before        Asked for              Now",
+        "  dealstage  contractsent  decisionmakerboughtin  decisionmakerboughtin",
+        "",
+        "The CRM has the new values, so the change looks applied.",
+        "",
+        "If the CRM has the change:  dealgate resolve 1 --applied",
+        "If it doesn't:              dealgate resolve 1 --failed",
+        "",
+      ].join("\n"),
+    );
+    expect(JSON.parse((await dealgate("resolve", "1", "--json")).stdout)).toMatchObject({
+      changeId: 1,
+      looksApplied: "yes",
+    });
+
+    const result = await dealgate("resolve", "1", "--applied");
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    expect(result.stdout).toContain("Change 1 marked applied by maya: update deals 301.\n");
+    expect((await dealgate("pending")).stderr).toBe("");
+    expect((await dealgate("log")).stdout).toMatch(/applied +maya +1 +resolved by hand/);
+
+    expect((await dealgate("undo", "1")).code).toBe(0);
+    expect((await readDemo("deals", "301"))?.fields.dealstage).toBe("contractsent");
+  });
+
+  it("marks a change failed under the name given with --as, without a HubSpot token", async () => {
+    useProject("hubspot");
+    await propose([moveStage], new MemoryConnector({ records: demoRecords() }));
+    const store = Store.openInProject(dir, { now });
+    store.setStatus(1, { from: "pending", to: "applying" });
+    store.close();
+    time += 10 * 60_000;
+
+    expect((await dealgate("resolve", "1")).stderr).toContain("needs a HubSpot access token");
+    const result = await dealgate("resolve", "1", "--failed", "--as", "liam", "--json");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ id: 1, status: "failed" });
+    expect((await dealgate("log")).stdout).toMatch(/failed +liam +1 +resolved by hand/);
+  });
+
+  it("explains a change that isn't stuck, and flags that don't fit together", async () => {
+    useProject("demo");
+    await propose([moveStage]);
+    expect(await dealgate("resolve", "1")).toMatchObject({
+      code: 1,
+      stderr: "Change 1 is waiting for approval, so it can't be resolved.\n",
+    });
+    expect((await dealgate("resolve", "1", "--applied", "--failed")).stderr).toBe(
+      "Use --applied or --failed, not both.\n",
+    );
+    expect((await dealgate("resolve", "1", "--failed", "--record", "5")).stderr).toBe(
+      "--record only goes with --applied.\n",
+    );
+  });
+});
+
+describe("describeStuck", () => {
+  const check: StuckCheck = {
+    changeId: 7,
+    change: { action: "create", object: "contacts", fields: { firstname: "Ada" } },
+    started: true,
+    looksApplied: "unclear",
+    fields: [],
+    similarRecordIds: [],
+    matchedOn: ["firstname"],
+  };
+  const update: StuckCheck = { ...check, change: moveStage, matchedOn: [] };
+  const remove: StuckCheck = {
+    ...check,
+    change: { action: "delete", object: "contacts", recordId: "104" },
+    matchedOn: [],
+  };
+  const now = { field: "dealstage", before: "a", after: "b", current: "c" };
+
+  it.each<[string, StuckCheck, string]>([
+    ["a create with matches", { ...check, similarRecordIds: ["5", "6"] }, "same firstname: 5, 6."],
+    ["a create without matches", check, "found no contacts record with the same firstname"],
+    ["a create it can't search for", { ...check, matchedOn: [] }, "Look in the CRM for the new"],
+    ["a create's command", check, "dealgate resolve 7 --applied --record <record ID>"],
+    ["an update that didn't happen", { ...update, looksApplied: "no" }, "still has the old values"],
+    ["a record edited since", { ...update, fields: [now] }, "may have edited the record since"],
+    ["a record that's gone", update, "The record no longer exists"],
+    ["a delete that happened", { ...remove, looksApplied: "yes" }, "gone from the CRM"],
+    ["a delete that didn't", { ...remove, looksApplied: "no" }, "still in the CRM"],
+  ])("explains %s", (_name, value, text) => {
+    expect(describeStuck(value)).toContain(text);
+  });
+
+  it("only offers --failed when dealgate never started writing", () => {
+    const text = describeStuck({ ...update, started: false, looksApplied: "no" });
+    expect(text).toContain("before it started writing");
+    expect(text).toContain("dealgate resolve 7 --failed");
+    expect(text).not.toContain("--applied");
+  });
+});
+
 describe("log", () => {
   it("shows the latest entries, oldest first", async () => {
     useProject("demo");
@@ -477,7 +616,7 @@ describe("log", () => {
         "When                  Event     By               Change  Details",
         "2026-12-01 09:02 UTC  proposed  sales-assistant  1       needs approval",
         "2026-12-01 09:04 UTC  approved  maya             1",
-        "2026-12-01 09:07 UTC  applied   maya             1",
+        "2026-12-01 09:08 UTC  applied   maya             1",
         "",
       ].join("\n"),
     );

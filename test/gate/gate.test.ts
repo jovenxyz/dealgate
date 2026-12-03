@@ -490,3 +490,274 @@ describe("undo", () => {
     await expect(gate.undo(1, "maya")).rejects.toMatchObject({ code: "record_missing" });
   });
 });
+
+describe("changes stuck while being applied", () => {
+  const start = Date.parse("2026-12-03T09:00:00.000Z");
+
+  /**
+   * A CRM whose next write never answers, like a dealgate process that stopped partway. The
+   * write itself still happens if `reachesCrm` is true.
+   */
+  class HangingConnector extends TestConnector {
+    reachesCrm = true;
+    hanging = true;
+
+    override async create(object: string, fields: Record<string, FieldValue>) {
+      return this.#hang(() => super.create(object, fields));
+    }
+    override async update(object: string, id: string, fields: Record<string, FieldValue>) {
+      return this.#hang(() => super.update(object, id, fields));
+    }
+    override async delete(object: string, id: string) {
+      return this.#hang(() => super.delete(object, id));
+    }
+
+    async #hang<T>(write: () => Promise<T>): Promise<T> {
+      if (!this.hanging) return write();
+      if (this.reachesCrm) await write();
+      return new Promise<T>(() => {});
+    }
+  }
+
+  function setupStuck() {
+    const clock = { minutes: 0 };
+    const crm = new HangingConnector({ records: demoRecords() });
+    const store = Store.inMemory({ now: () => new Date(start + clock.minutes * 60_000) });
+    stores.push(store);
+    const gate = new Gate({ policy, connector: crm, store });
+
+    /** Proposes changes, and "stops" dealgate while it's writing the first one. */
+    const crash = async (changes: Change[], reachesCrm = true) => {
+      crm.reachesCrm = reachesCrm;
+      void gate.propose({ agent, changes });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      crm.hanging = false;
+      clock.minutes += 5;
+    };
+    return { clock, crm, store, gate, crash };
+  }
+
+  const moveDate = updateDeal({ closedate: "2027-01-15" });
+
+  it("count as stuck only after 5 minutes", async () => {
+    const { clock, store, gate, crash } = setupStuck();
+    await crash([moveDate]);
+    const change = store.getChange(1);
+    if (change === undefined) throw new Error("The change wasn't saved.");
+    expect(change.status).toBe("applying");
+    expect(store.isStuck(change)).toBe(true);
+
+    clock.minutes = 4;
+    expect(store.isStuck(change)).toBe(false);
+    for (const attempt of [gate.inspectStuck(1), gate.resolve(1, "maya", { outcome: "failed" })]) {
+      await expect(attempt).rejects.toMatchObject({
+        code: "wrong_status",
+        message: expect.stringContaining("may still be writing change 1"),
+      });
+    }
+  });
+
+  it("show whether the CRM has an update", async () => {
+    const written = setupStuck();
+    await written.crash([moveDate]);
+    expect(await written.gate.inspectStuck(1)).toMatchObject({
+      started: true,
+      looksApplied: "yes",
+      fields: [
+        { field: "closedate", before: "2026-12-15", after: "2027-01-15", current: "2027-01-15" },
+      ],
+    });
+
+    const notWritten = setupStuck();
+    await notWritten.crash([moveDate], false);
+    expect((await notWritten.gate.inspectStuck(1)).looksApplied).toBe("no");
+
+    await notWritten.crm.update("deals", "301", { closedate: "2027-03-01" });
+    expect((await notWritten.gate.inspectStuck(1)).looksApplied).toBe("unclear");
+
+    await notWritten.crm.delete("deals", "301");
+    expect(await notWritten.gate.inspectStuck(1)).toMatchObject({
+      looksApplied: "unclear",
+      fields: [],
+    });
+  });
+
+  it("can be marked applied, and then undone", async () => {
+    const { crm, store, gate, crash } = setupStuck();
+    await crash([moveDate]);
+
+    const result = await gate.resolve(1, "maya", { outcome: "applied" });
+
+    expect(result).toMatchObject({ status: "applied", error: null });
+    expect(store.listAudit({ changeId: 1 }).at(-1)).toMatchObject({
+      event: "applied",
+      actor: "maya",
+      details: { resolved: true },
+    });
+    await gate.undo(1, "maya");
+    expect((await crm.get("deals", "301"))?.fields.closedate).toBe("2026-12-15");
+  });
+
+  it("can be marked failed, without writing anything", async () => {
+    const { crm, store, gate, crash } = setupStuck();
+    await crash([moveDate], false);
+    const writes = crm.writes;
+
+    const result = await gate.resolve(1, "maya", { outcome: "failed" });
+
+    expect(result.status).toBe("failed");
+    expect(result.error).toContain("a person confirmed it isn't in the CRM");
+    expect(crm.writes).toBe(writes);
+    expect(store.listAudit({ changeId: 1 }).at(-1)).toMatchObject({
+      event: "failed",
+      actor: "maya",
+      details: { resolved: true },
+    });
+    await expect(gate.resolve(1, "liam", { outcome: "applied" })).rejects.toMatchObject({
+      code: "wrong_status",
+      message: "Change 1 is failed, so it can't be resolved.",
+    });
+  });
+
+  it("can't be marked applied if dealgate hadn't started writing them", async () => {
+    const { gate, crash } = setupStuck();
+    // dealgate stops on the first change, so the second is stuck too, but was never written.
+    await crash([moveDate, updateContact({ jobtitle: "CFO" })]);
+
+    expect(await gate.inspectStuck(2)).toMatchObject({ started: false, looksApplied: "no" });
+    await expect(gate.resolve(2, "maya", { outcome: "applied" })).rejects.toMatchObject({
+      code: "invalid_request",
+      message: expect.stringContaining("before it started writing change 2"),
+    });
+    expect((await gate.resolve(2, "maya", { outcome: "failed" })).status).toBe("failed");
+  });
+
+  it("need the new record's ID to mark a create applied", async () => {
+    const { crm, gate, crash } = setupStuck();
+    await crash([createContact]);
+
+    const check = await gate.inspectStuck(1);
+    expect(check).toMatchObject({ looksApplied: "unclear", matchedOn: ["firstname", "lastname"] });
+    const [recordId] = check.similarRecordIds;
+    if (recordId === undefined) throw new Error("The new record wasn't found.");
+
+    await expect(gate.resolve(1, "maya", { outcome: "applied" })).rejects.toMatchObject({
+      code: "invalid_request",
+    });
+    await expect(
+      gate.resolve(1, "maya", { outcome: "applied", recordId: "999999" }),
+    ).rejects.toMatchObject({ code: "record_missing" });
+
+    const result = await gate.resolve(1, "maya", { outcome: "applied", recordId });
+    expect(result).toMatchObject({ status: "applied", recordId });
+    await gate.undo(1, "maya");
+    expect(await crm.get("contacts", recordId)).toBeUndefined();
+  });
+
+  it("search for a created record by a few text fields, without dates", async () => {
+    const { gate, crash } = setupStuck();
+    await crash([
+      {
+        action: "create",
+        object: "contacts",
+        fields: { since: "2026-12-01", age: 36, a: "1", b: "2", c: "3", d: "4" },
+      },
+    ]);
+    expect((await gate.inspectStuck(1)).matchedOn).toEqual(["a", "b", "c"]);
+  });
+
+  it("only count a delete as applied once the record is gone", async () => {
+    const remove: Change = { action: "delete", object: "contacts", recordId: "104" };
+    const gone = setupStuck();
+    await gone.crash([remove]);
+    expect((await gone.gate.inspectStuck(1)).looksApplied).toBe("yes");
+    expect((await gone.gate.resolve(1, "maya", { outcome: "applied" })).status).toBe("applied");
+    expect((await gone.gate.undo(1, "maya")).recreatedRecordId).toBeDefined();
+
+    const there = setupStuck();
+    await there.crash([remove], false);
+    expect((await there.gate.inspectStuck(1)).looksApplied).toBe("no");
+    await expect(there.gate.resolve(1, "maya", { outcome: "applied" })).rejects.toMatchObject({
+      message: expect.stringContaining("104 still exists"),
+    });
+  });
+
+  it("are only settled once when two people act at the same time", async () => {
+    const { store, gate, crash } = setupStuck();
+    await crash([{ action: "delete", object: "contacts", recordId: "104" }]);
+
+    // Marking a delete applied reads the CRM first, so the other answer gets in before it.
+    const [applied, failed] = await Promise.allSettled([
+      gate.resolve(1, "maya", { outcome: "applied" }),
+      gate.resolve(1, "liam", { outcome: "failed" }),
+    ]);
+
+    expect(failed.status).toBe("fulfilled");
+    expect(applied).toMatchObject({ status: "rejected", reason: { code: "wrong_status" } });
+    expect(store.listAudit({ changeId: 1 }).map((e) => e.event)).toEqual(["proposed", "failed"]);
+  });
+
+  it("refuse a record ID for anything but a create", async () => {
+    const { gate, crash } = setupStuck();
+    await crash([moveDate]);
+    await expect(
+      gate.resolve(1, "maya", { outcome: "applied", recordId: "302" }),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+  });
+
+  it("aren't written by a slow process after a person marked them failed", async () => {
+    const { clock, crm, store, gate } = setupStuck();
+    crm.hanging = false;
+    const waiting = await gate.propose({
+      agent,
+      changes: [updateDeal({ dealstage: "decisionmakerboughtin" })],
+    });
+    expect(waiting.changes[0]?.status).toBe("pending");
+
+    // The approval is slow to read the record. Meanwhile, a person settles the change.
+    let answer = () => {};
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const read = crm.get.bind(crm);
+    crm.get = async (...args) => {
+      await slow;
+      return read(...args);
+    };
+    const approval = gate.approve(1, "liam");
+    clock.minutes += 5;
+    await gate.resolve(1, "maya", { outcome: "failed" });
+    answer();
+
+    expect((await approval).status).toBe("failed");
+    expect(crm.writes).toBe(0);
+    expect(store.getSnapshot(1)).toBeUndefined();
+    expect(store.listAudit({ changeId: 1 }).map((e) => e.event)).toEqual([
+      "proposed",
+      "approved",
+      "failed",
+    ]);
+  });
+
+  it("start the 5 minutes again when the write itself starts", async () => {
+    const { clock, crm, store, gate } = setupStuck();
+    const read = crm.get.bind(crm);
+    const waiting = gate.propose({
+      agent,
+      changes: [updateDeal({ dealstage: "decisionmakerboughtin" })],
+    });
+    await waiting;
+    crm.get = async (...args) => {
+      clock.minutes += 4;
+      return read(...args);
+    };
+    void gate.approve(1, "liam");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    clock.minutes += 4;
+    const change = store.getChange(1);
+    if (change === undefined) throw new Error("The change wasn't saved.");
+    expect(change.status).toBe("applying");
+    expect(store.isStuck(change)).toBe(false);
+  });
+});
