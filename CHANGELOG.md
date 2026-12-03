@@ -7,6 +7,10 @@ breaking changes; they're listed under "Changed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+The rules file can now keep fields, such as personal details, away from agents.
+
 ### Added
 
 - **Hidden fields:** list fields under `objects.<name>.hidden` in `dealgate.yaml` to keep them
@@ -50,5 +54,6 @@ dealgate, and a person approves, rejects or undoes what it does.
 - **Library:** the same pieces (`Gate`, `Store`, `parsePolicy`, the connectors and
   `createMcpServer`) for use from TypeScript or JavaScript.
 
-[Unreleased]: https://github.com/jovenxyz/dealgate/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/jovenxyz/dealgate/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/jovenxyz/dealgate/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jovenxyz/dealgate/releases/tag/v0.1.0

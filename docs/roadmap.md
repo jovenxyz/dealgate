@@ -4,11 +4,13 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 13, hidden fields, is in review in
-  [#13](https://github.com/jovenxyz/dealgate/pull/13). The decisions are in
-  [ADR 0022](decisions/0022-hidden-fields.md).
-- **Next:** once step 13 is merged, decide whether to release it as 0.2.0, then choose the
-  next step from the list below.
+- **Now:** the 0.2.0 release (hidden fields, from step 13) is in review in
+  [#14](https://github.com/jovenxyz/dealgate/pull/14).
+- **Next:**
+  - Once it's merged, the maintainer publishes 0.2.0 to npm, then it gets a tag and a GitHub
+    release ([releasing.md](releasing.md)).
+  - Then step 14: a command to resolve changes stuck in `applying`. Its decisions are agreed
+    (below).
 - **Open questions:**
   - Run the live HubSpot test (`test/crm/hubspot.live.test.ts`) against a developer test
     account. It confirms that a service key can hold the write scopes dealgate needs.
@@ -48,23 +50,28 @@ held, approved and undone. That flow is also the README demo.
 
 Steps are picked one at a time from the list below.
 
-| Step | What                                                  | Status       | PR                                                  |
-| ---- | ----------------------------------------------------- | ------------ | --------------------------------------------------- |
-| 13   | Hidden fields: agents can't read, search by or change | 🔄 In review | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
+| Step | What                                                  | Status    | PR                                                  |
+| ---- | ----------------------------------------------------- | --------- | --------------------------------------------------- |
+| 13   | Hidden fields: agents can't read, search by or change | ✅ Merged | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
+| 14   | Resolve changes stuck in `applying`                   | ⏳ Next   |                                                     |
 
-### Step 13: what was agreed
+### Step 14: what was agreed
 
-- **Rules file:** a per-object `hidden:` list. Every other field stays readable.
-- **No writes:** agents can't change hidden fields either. A hidden field under `update.allow`
-  or `update.approve` is a rules file error.
-- **Asking by name** (in `get_record` fields or a `search_records` filter) is refused, with
-  a message naming the fields.
-- **Left out, not masked:** hidden fields are dropped from results, never shown as a
-  placeholder.
-- **Starter rules file:** a commented-out example; the demo and the GIF don't change.
+[ADR 0012](decisions/0012-applying-claim-status.md) left this for later: a change stays in
+`applying` if dealgate stopped partway through writing it, and only a person can tell whether
+the CRM has it.
 
-Earlier steps' decisions are in the ADRs, for example [0020](decisions/0020-npm-package-and-releases.md)
-(npm and releases) and [0017](decisions/0017-mcp-server.md) (MCP server).
+- **A person decides:** the command reads the record, shows whether the CRM has the new
+  values, and the person confirms with `--applied` or `--failed`. dealgate doesn't decide on
+  its own.
+- **Stuck means more than 5 minutes:** `dealgate pending` warns about changes that have been
+  in `applying` that long.
+- **The log:** the existing `applied` and `failed` events, noting who resolved the change. No
+  new event type.
+
+Earlier steps' decisions are in the ADRs, for example [0022](decisions/0022-hidden-fields.md)
+(hidden fields), [0020](decisions/0020-npm-package-and-releases.md) (npm and releases) and
+[0017](decisions/0017-mcp-server.md) (MCP server).
 
 ### Still to choose from
 
@@ -74,6 +81,5 @@ Earlier steps' decisions are in the ADRs, for example [0020](decisions/0020-npm-
 - A list of readable fields per object, as an alternative to `hidden` (ADR 0022).
 - Per-agent rate limits.
 - A shared team server, with real authentication.
-- A command to resolve changes stuck in `applying` (ADR 0012).
 - Dependabot for pinned actions and dependencies (ADR 0003).
 - Publishing from CI with npm trusted publishing and provenance (ADR 0020).

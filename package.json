@@ -1,6 +1,6 @@
 {
   "name": "dealgate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Let AI agents work your CRM, safely: rules, approvals, undo and an audit log for every change an agent makes.",
   "keywords": [
     "crm",
