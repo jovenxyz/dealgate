@@ -28,6 +28,7 @@ They answer "why is it like this?" for people and for future Claude sessions.
 | [0021](0021-demo-gif.md)                         | Record the demo GIF from a script, with VHS in Docker                   | Accepted | 2026-12-01 |
 | [0022](0022-hidden-fields.md)                    | Hidden fields: agents can't read, search by or change them              | Accepted | 2026-12-02 |
 | [0023](0023-resolving-stuck-changes.md)          | A person settles changes stuck in `applying`                            | Accepted | 2026-12-03 |
+| [0024](0024-unanswered-writes.md)                | `resolve` also settles writes the CRM never answered                    | Accepted | 2026-12-03 |
 
 ## Adding an ADR
 
