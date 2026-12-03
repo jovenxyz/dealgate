@@ -4,7 +4,8 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 14, a command to resolve stuck changes, is in review. The decisions are in
+- **Now:** step 14, a command to resolve stuck changes, is in review in
+  [#15](https://github.com/jovenxyz/dealgate/pull/15). The decisions are in
   [ADR 0023](decisions/0023-resolving-stuck-changes.md).
 - **Next:** once step 14 is merged, choose the next step from the list below.
 - **Open questions:**
@@ -50,7 +51,7 @@ Steps are picked one at a time from the list below.
 | Step | What                                                  | Status       | PR                                                  |
 | ---- | ----------------------------------------------------- | ------------ | --------------------------------------------------- |
 | 13   | Hidden fields: agents can't read, search by or change | ✅ Merged    | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
-| 14   | Resolve changes stuck in `applying`                   | 🔄 In review |                                                     |
+| 14   | Resolve changes stuck in `applying`                   | 🔄 In review | [#15](https://github.com/jovenxyz/dealgate/pull/15) |
 
 What was decided in each step is in the [ADRs](decisions/README.md).
 
