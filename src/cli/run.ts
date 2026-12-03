@@ -10,7 +10,7 @@ import { GateError, type Resolution } from "../gate/gate.js";
 import { createMcpServer } from "../mcp/server.js";
 import { hiddenFields } from "../policy/hidden.js";
 import { PolicyError } from "../policy/load.js";
-import { StoreError, stuckAfterMinutes } from "../store/store.js";
+import { StoreError } from "../store/store.js";
 import {
   CliError,
   type CliPaths,
@@ -198,7 +198,7 @@ class Cli {
       .action((ids: string[], _options, command: Command) => this.#undo(ids, command));
 
     sub("resolve")
-      .description("settle a change that got stuck while being applied")
+      .description("settle a change that may or may not have reached the CRM")
       .argument("<id>", "change ID")
       .option("--applied", "the CRM has the change")
       .option("--record <id>", "with --applied, for a create: the new record's ID")
@@ -330,7 +330,7 @@ class Cli {
     try {
       const changes = store.listChanges({ status: "pending", limit: Number.MAX_SAFE_INTEGER });
       const stuck = store
-        .listChanges({ status: "applying", limit: Number.MAX_SAFE_INTEGER })
+        .listChanges({ status: ["applying", "failed"], limit: Number.MAX_SAFE_INTEGER })
         .filter((change) => store.isStuck(change));
       const agents = new Map<string, string>();
       const agentOf = (requestId: string) => {
@@ -349,11 +349,14 @@ class Cli {
           agentOf(change.requestId),
           describeChange(change.change, change.recordId),
           formatTime(change.updatedAt),
+          change.status === "applying"
+            ? "dealgate stopped partway"
+            : "no clear answer from the CRM",
         ]);
         this.#io.stderr(
           [
-            `Stuck while being applied for more than ${stuckAfterMinutes} minutes, so dealgate probably stopped partway:`,
-            table(["ID", "Agent", "Change", "Since"], rows, "  "),
+            "dealgate doesn't know whether these changes reached the CRM:",
+            table(["ID", "Agent", "Change", "Since", "What happened"], rows, "  "),
             'Run "dealgate resolve <id>" to check the CRM and settle each one.\n\n',
           ].join("\n"),
         );
@@ -476,7 +479,12 @@ class Cli {
           } else {
             this.exitCode = 1;
             if (!options.json) {
-              this.fail(`Change ${id} was approved by ${actor}, but not applied: ${result.error}`);
+              const change = context.store.getChange(id);
+              this.fail(
+                change !== undefined && context.store.isStuck(change)
+                  ? `Change ${id} was approved by ${actor}, but may not have been applied: ${result.error}\nRun "dealgate resolve ${id}" to check the CRM and settle it.`
+                  : `Change ${id} was approved by ${actor}, but not applied: ${result.error}`,
+              );
             }
           }
         } catch (error) {

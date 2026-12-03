@@ -97,7 +97,8 @@ export interface StatusUpdate {
   from: ChangeStatus | readonly ChangeStatus[];
   to: ChangeStatus;
   decidedBy?: string;
-  error?: string;
+  /** Why it failed. `null` clears an earlier error. */
+  error?: string | null;
   recordId?: string;
 }
 
@@ -348,7 +349,7 @@ export class Store {
         `UPDATE changes
             SET status = ?, updated_at = ?,
                 decided_by = COALESCE(?, decided_by),
-                error = COALESCE(?, error),
+                error = CASE WHEN ? THEN ? ELSE error END,
                 record_id = COALESCE(?, record_id)
           WHERE id = ? AND status IN (${from.map(() => "?").join(", ")})`,
       )
@@ -356,6 +357,7 @@ export class Store {
         update.to,
         this.#timestamp(),
         update.decidedBy ?? null,
+        update.error === undefined ? 0 : 1,
         update.error ?? null,
         update.recordId ?? null,
         id,
@@ -364,10 +366,18 @@ export class Store {
     return Number(result.changes) === 1;
   }
 
-  /** True for a change left in "applying" so long that dealgate must have stopped partway. */
+  /**
+   * True if dealgate doesn't know whether a change reached the CRM, so a person has to settle it:
+   * - it was left in "applying" so long that dealgate must have stopped partway, or
+   * - it failed without a clear answer from the CRM. The audit log's latest entry for it says so.
+   */
   isStuck(change: StoredChange): boolean {
-    if (change.status !== "applying") return false;
-    return this.#now().getTime() - Date.parse(change.updatedAt) >= stuckAfterMinutes * 60_000;
+    if (change.status === "applying") {
+      return this.#now().getTime() - Date.parse(change.updatedAt) >= stuckAfterMinutes * 60_000;
+    }
+    if (change.status !== "failed") return false;
+    const [latest] = this.listAudit({ changeId: change.id, newestFirst: true, limit: 1 });
+    return latest?.details.mayBeApplied === true;
   }
 
   /** Saves the record as it was before a change was written. Each change gets one copy. */

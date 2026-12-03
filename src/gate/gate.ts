@@ -1,5 +1,5 @@
 import type { Change, FieldValue } from "../change.js";
-import type { Connector, CrmRecord } from "../crm/connector.js";
+import { type Connector, CrmError, type CrmRecord } from "../crm/connector.js";
 import { type Diff, diffChange, type FieldChange, sameValue } from "../diff.js";
 import { type Decision, evaluateChanges, type Reason, strictest } from "../policy/evaluate.js";
 import { isHiddenField } from "../policy/hidden.js";
@@ -81,7 +81,7 @@ export interface UndoResult {
   recreatedRecordId?: string;
 }
 
-/** What the CRM says about a change that got stuck while being applied. */
+/** What the CRM says about a change that may or may not have reached it. */
 export interface StuckCheck {
   changeId: number;
   change: Change;
@@ -99,7 +99,7 @@ export interface StuckCheck {
   matchedOn: string[];
 }
 
-/** A person's answer to "did this stuck change reach the CRM?" */
+/** A person's answer to "did this change reach the CRM?" */
 export type Resolution =
   /** It did. A create needs the ID of the record it made, so it can be undone. */
   { outcome: "applied"; recordId?: string } | { outcome: "failed" };
@@ -340,8 +340,8 @@ export class Gate {
   }
 
   /**
-   * Checks the CRM for a change that got stuck while being applied, so a person can decide
-   * what happened to it. Writes nothing.
+   * Checks the CRM for a stuck change (see `Store.isStuck`), so a person can decide what
+   * happened to it. Writes nothing.
    */
   async inspectStuck(changeId: number): Promise<StuckCheck> {
     const stored = this.#requireStuck(changeId);
@@ -384,8 +384,8 @@ export class Gate {
   }
 
   /**
-   * Settles a change that got stuck while being applied, the way a person says it ended. Writes
-   * nothing to the CRM. Refuses "applied" when that can't be true.
+   * Settles a stuck change the way a person says it ended. Writes nothing to the CRM. Refuses
+   * "applied" when that can't be true.
    */
   async resolve(changeId: number, actor: string, resolution: Resolution): Promise<ChangeResult> {
     const stored = this.#requireStuck(changeId);
@@ -394,16 +394,16 @@ export class Gate {
 
     const error =
       resolution.outcome === "failed"
-        ? "dealgate stopped before this change was finished, and a person confirmed it isn't in the CRM. Send it again, as a new request, if it's still wanted."
-        : undefined;
+        ? "A person checked, and this change isn't in the CRM. Send it again, as a new request, if it's still wanted."
+        : null;
     this.#store.transaction(() => {
       // Check again: someone else may have settled it while we read the CRM.
       this.#requireStuck(changeId);
       this.#store.setStatus(changeId, {
-        from: "applying",
+        from: ["applying", "failed"],
         to: resolution.outcome,
+        error,
         ...(recordId === undefined ? {} : { recordId }),
-        ...(error === undefined ? {} : { error }),
       });
       this.#store.appendAudit({
         event: resolution.outcome,
@@ -413,7 +413,7 @@ export class Gate {
         details: {
           resolved: true,
           ...(recordId === undefined ? {} : { recordId }),
-          ...(error === undefined ? {} : { error }),
+          ...(error === null ? {} : { error }),
         },
       });
     });
@@ -563,6 +563,7 @@ export class Gate {
    */
   async #apply(stored: StoredChange, actor: string, current: CrmRecord | undefined): Promise<void> {
     const { change, id, requestId } = stored;
+    let writing = false;
     try {
       let record = current;
       if (change.action !== "create" && record === undefined) {
@@ -589,6 +590,7 @@ export class Gate {
       });
       if (!claimed) return;
 
+      writing = true;
       let recordId: string | undefined;
       if (change.action === "create") {
         recordId = (await this.#connector.create(change.object, change.fields)).id;
@@ -616,6 +618,9 @@ export class Gate {
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      // Unless the CRM clearly refused the write, it may have happened. A person can settle it.
+      const refused = error instanceof CrmError && error.code !== "unavailable";
+      const mayBeApplied = writing && !refused;
       this.#store.transaction(() => {
         this.#store.setStatus(id, { from: "applying", to: "failed", error: message });
         this.#store.appendAudit({
@@ -623,7 +628,7 @@ export class Gate {
           actor,
           requestId,
           changeId: id,
-          details: { error: message },
+          details: { error: message, ...(mayBeApplied ? { mayBeApplied } : {}) },
         });
       });
     }
@@ -639,14 +644,14 @@ export class Gate {
 
   #requireStuck(changeId: number): StoredChange {
     const change = this.#requireChange(changeId);
-    if (change.status !== "applying") throw this.#wrongStatus(changeId, "resolved");
-    if (!this.#store.isStuck(change)) {
+    if (this.#store.isStuck(change)) return change;
+    if (change.status === "applying") {
       throw new GateError(
         "wrong_status",
         `dealgate may still be writing change ${changeId}. If it hasn't finished ${stuckAfterMinutes} minutes after it started, try again.`,
       );
     }
-    return change;
+    throw this.#wrongStatus(changeId, "resolved");
   }
 
   #requireRequest(requestId: string): StoredRequest {

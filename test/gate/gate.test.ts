@@ -281,7 +281,7 @@ describe("propose", () => {
     expect(result.changes[0]).toMatchObject({ status: "failed", error: "HubSpot returned 502" });
     expect(store.listAudit().map((e) => [e.event, e.details])).toEqual([
       ["proposed", { decision: "allow", status: "applying" }],
-      ["failed", { error: "HubSpot returned 502" }],
+      ["failed", { error: "HubSpot returned 502", mayBeApplied: true }],
     ]);
   });
 
@@ -606,7 +606,7 @@ describe("changes stuck while being applied", () => {
     const result = await gate.resolve(1, "maya", { outcome: "failed" });
 
     expect(result.status).toBe("failed");
-    expect(result.error).toContain("a person confirmed it isn't in the CRM");
+    expect(result.error).toContain("this change isn't in the CRM");
     expect(crm.writes).toBe(writes);
     expect(store.listAudit({ changeId: 1 }).at(-1)).toMatchObject({
       event: "failed",
@@ -737,6 +737,84 @@ describe("changes stuck while being applied", () => {
       "approved",
       "failed",
     ]);
+  });
+
+  it("include a write the CRM never answered, with no 5-minute wait", async () => {
+    const { crm, store, gate } = setup();
+    const update = crm.update.bind(crm);
+    crm.update = async (...args) => {
+      await update(...args);
+      throw new CrmError("unavailable", "The CRM didn't answer in time.");
+    };
+    const [change] = (await gate.propose({ agent, changes: [moveDate] })).changes;
+    crm.update = update;
+    expect(change).toMatchObject({ status: "failed", error: "The CRM didn't answer in time." });
+
+    expect((await gate.inspectStuck(1)).looksApplied).toBe("yes");
+    const result = await gate.resolve(1, "maya", { outcome: "applied" });
+    expect(result).toMatchObject({ status: "applied", error: null });
+
+    await gate.undo(1, "maya");
+    expect((await crm.get("deals", "301"))?.fields.closedate).toBe("2026-12-15");
+    expect(store.listAudit({ changeId: 1 }).map((e) => e.event)).toEqual([
+      "proposed",
+      "failed",
+      "applied",
+      "undone",
+    ]);
+  });
+
+  it("are settled for good once marked failed", async () => {
+    const { crm, store, gate } = setup();
+    crm.failWith = "The connection was lost";
+    await gate.propose({ agent, changes: [moveDate] });
+
+    await gate.resolve(1, "maya", { outcome: "failed" });
+
+    const change = store.getChange(1);
+    if (change === undefined) throw new Error("The change wasn't saved.");
+    expect(store.isStuck(change)).toBe(false);
+    await expect(gate.resolve(1, "maya", { outcome: "applied" })).rejects.toMatchObject({
+      code: "wrong_status",
+    });
+  });
+
+  it("include a write dealgate made but couldn't record", async () => {
+    const { store, gate } = setup();
+    const setStatus = store.setStatus.bind(store);
+    store.setStatus = (id, update) => {
+      if (update.to === "applied") throw new Error("database is locked");
+      return setStatus(id, update);
+    };
+    await gate.propose({ agent, changes: [moveDate] });
+    store.setStatus = setStatus;
+
+    expect(await gate.inspectStuck(1)).toMatchObject({ started: true, looksApplied: "yes" });
+  });
+
+  it("don't include a write the CRM refused, or one that failed before writing", async () => {
+    const refused = setup();
+    refused.crm.update = async () => {
+      throw new CrmError("rejected", "That field can't be written.");
+    };
+    await refused.gate.propose({ agent, changes: [moveDate] });
+
+    const unread = setup();
+    await unread.gate.propose({
+      agent,
+      changes: [updateDeal({ dealstage: "decisionmakerboughtin" })],
+    });
+    unread.crm.get = async () => {
+      throw new CrmError("unavailable", "The CRM couldn't be reached.");
+    };
+    await unread.gate.approve(1, "maya");
+
+    for (const { store, gate } of [refused, unread]) {
+      expect(store.getChange(1)?.status).toBe("failed");
+      await expect(gate.inspectStuck(1)).rejects.toMatchObject({
+        message: "Change 1 is failed, so it can't be resolved.",
+      });
+    }
   });
 
   it("start the 5 minutes again when the write itself starts", async () => {

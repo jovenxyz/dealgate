@@ -69,7 +69,7 @@ export function summarizeAudit(entry: AuditEntry): string {
 /** What the CRM says about a stuck change, and the commands that settle it. */
 export function describeStuck(check: StuckCheck): string {
   const lines = [
-    `Change ${check.changeId} got stuck while being applied: ${describeChange(check.change, null)}.`,
+    `dealgate doesn't know whether change ${check.changeId} reached the CRM: ${describeChange(check.change, null)}.`,
     "",
   ];
   if (check.fields.length > 0) {
