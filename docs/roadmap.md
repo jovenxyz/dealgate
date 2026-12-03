@@ -4,13 +4,9 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** the 0.2.0 release (hidden fields, from step 13) is in review in
-  [#14](https://github.com/jovenxyz/dealgate/pull/14).
-- **Next:**
-  - Once it's merged, the maintainer publishes 0.2.0 to npm, then it gets a tag and a GitHub
-    release ([releasing.md](releasing.md)).
-  - Then step 14: a command to resolve changes stuck in `applying`. Its decisions are agreed
-    (below).
+- **Now:** step 14, a command to resolve stuck changes, is in review. The decisions are in
+  [ADR 0023](decisions/0023-resolving-stuck-changes.md).
+- **Next:** once step 14 is merged, choose the next step from the list below.
 - **Open questions:**
   - Run the live HubSpot test (`test/crm/hubspot.live.test.ts`) against a developer test
     account. It confirms that a service key can hold the write scopes dealgate needs.
@@ -19,6 +15,7 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 | Version | Date       | Links                                                                                                                             |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| 0.2.0   | 2026-12-03 | [npm](https://www.npmjs.com/package/dealgate/v/0.2.0), [GitHub release](https://github.com/jovenxyz/dealgate/releases/tag/v0.2.0) |
 | 0.1.0   | 2026-12-01 | [npm](https://www.npmjs.com/package/dealgate/v/0.1.0), [GitHub release](https://github.com/jovenxyz/dealgate/releases/tag/v0.1.0) |
 
 ## v0.1 steps
@@ -50,28 +47,12 @@ held, approved and undone. That flow is also the README demo.
 
 Steps are picked one at a time from the list below.
 
-| Step | What                                                  | Status    | PR                                                  |
-| ---- | ----------------------------------------------------- | --------- | --------------------------------------------------- |
-| 13   | Hidden fields: agents can't read, search by or change | ✅ Merged | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
-| 14   | Resolve changes stuck in `applying`                   | ⏳ Next   |                                                     |
+| Step | What                                                  | Status       | PR                                                  |
+| ---- | ----------------------------------------------------- | ------------ | --------------------------------------------------- |
+| 13   | Hidden fields: agents can't read, search by or change | ✅ Merged    | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
+| 14   | Resolve changes stuck in `applying`                   | 🔄 In review |                                                     |
 
-### Step 14: what was agreed
-
-[ADR 0012](decisions/0012-applying-claim-status.md) left this for later: a change stays in
-`applying` if dealgate stopped partway through writing it, and only a person can tell whether
-the CRM has it.
-
-- **A person decides:** the command reads the record, shows whether the CRM has the new
-  values, and the person confirms with `--applied` or `--failed`. dealgate doesn't decide on
-  its own.
-- **Stuck means more than 5 minutes:** `dealgate pending` warns about changes that have been
-  in `applying` that long.
-- **The log:** the existing `applied` and `failed` events, noting who resolved the change. No
-  new event type.
-
-Earlier steps' decisions are in the ADRs, for example [0022](decisions/0022-hidden-fields.md)
-(hidden fields), [0020](decisions/0020-npm-package-and-releases.md) (npm and releases) and
-[0017](decisions/0017-mcp-server.md) (MCP server).
+What was decided in each step is in the [ADRs](decisions/README.md).
 
 ### Still to choose from
 
@@ -79,6 +60,8 @@ Earlier steps' decisions are in the ADRs, for example [0022](decisions/0022-hidd
 - Shared field names across CRMs (as aliases).
 - Approving from a web page or Slack.
 - A list of readable fields per object, as an alternative to `hidden` (ADR 0022).
+- Let `resolve` settle failed changes too, when HubSpot never answered and the change may have
+  been made (ADR 0023).
 - Per-agent rate limits.
 - A shared team server, with real authentication.
 - Dependabot for pinned actions and dependencies (ADR 0003).

@@ -47,7 +47,7 @@ proposes through MCP shows up in `dealgate pending`.
 | `src/store/sqlite.ts`     | `loadSqlite()`: loads `node:sqlite`, hiding only its experimental warning.                      |
 | `src/store/migrations.ts` | Numbered schema migrations, tracked in SQLite's `user_version`.                                 |
 | `src/store/store.ts`      | `Store`: requests, changes, snapshots, audit log; `StoreError`.                                 |
-| `src/gate/gate.ts`        | `Gate`: `propose`, `approve`, `reject`, `undo`; `GateError`.                                    |
+| `src/gate/gate.ts`        | `Gate`: `propose`, `approve`, `reject`, `undo`, `inspectStuck`, `resolve`; `GateError`.         |
 | `src/cli/run.ts`          | `runCli()`: the `dealgate` commands (commander).                                                |
 | `src/cli/context.ts`      | Finds the project's files and opens the rules, store, CRM and gate; `CliError`.                 |
 | `src/cli/format.ts`       | Tables, times and values for the terminal.                                                      |
@@ -98,8 +98,9 @@ ADR 0020 has the reasons.
 7. **Dry run?** Return the decisions and diffs. Nothing is saved; no audit entries.
 8. **Save** the request and its changes, with one `proposed` audit entry per change, in one
    transaction.
-9. **Apply** each `applying` change in order: save a snapshot of the record, write to the
-   CRM, then mark it `applied` (audit `applied`) or `failed` with the error (audit `failed`).
+9. **Apply** each `applying` change in order: check it's still `applying`, save a snapshot of
+   the record, write to the CRM, then mark it `applied` (audit `applied`) or `failed` with the
+   error (audit `failed`).
 
 ## Change statuses
 
@@ -118,9 +119,10 @@ ADR 0020 has the reasons.
 ```
 
 `applying` is a claim: moving a change into it only succeeds for one process, so a change is
-never written twice. A change stuck in `applying` means a process stopped partway; check the CRM.
+never written twice. A change that stays there for 5 minutes is stuck: dealgate stopped partway,
+and a person settles it with `resolve`, as `applied` or `failed`.
 
-## Approve, reject, undo
+## Approve, reject, undo, resolve
 
 - **approve(id, actor):** claims the change (`pending` → `applying`), then reads the record
   again. If any field no longer has the "before" value it had when the agent asked, nothing is
@@ -135,22 +137,26 @@ never written twice. A change stuck in `applying` means a process stopped partwa
 
   Then `applied` → `undone`, with an `undone` audit entry.
 
+- **resolve(id, actor, resolution):** only for stuck changes (ADR 0023). Records whether the change
+  reached the CRM, as a person says, and writes nothing to the CRM. `inspectStuck(id)` shows what
+  the CRM has, to help them decide.
+
 Acting on a change in the wrong status throws `GateError` (`wrong_status`) with a plain message,
 for example "Change 1 is already applied, so it can't be approved."
 
 ## The CLI (`src/cli`)
 
-Commands: `init [--demo]`, `check`, `pending`, `show`, `approve`, `reject`, `undo`, `log`,
-`mcp`. Details are in the README and ADR 0016.
+Commands: `init [--demo]`, `check`, `pending`, `show`, `approve`, `reject`, `undo`, `resolve`,
+`log`, `mcp`. Details are in the README and ADR 0016.
 
 - **Project files:** `--dir` (default: the current folder), `--rules` (default
   `<dir>/dealgate.yaml`) and `--db` (default `<dir>/.dealgate/dealgate.db`). They work before or
   after the command name. The demo CRM lives next to the database.
 - **No stray databases:** every command except `init` refuses to run where there's no dealgate
   data.
-- **No CRM, no claim:** `approve`, `undo` and `mcp` refuse up front when they can't reach the
-  CRM (for HubSpot: no `HUBSPOT_TOKEN`), so a change is never claimed and then failed for that reason.
-  `reject`, `pending`, `show` and `log` don't need a CRM.
+- **No CRM, no claim:** `approve`, `undo`, `mcp` and `resolve` (except with `--failed`) refuse up
+  front when they can't reach the CRM (for HubSpot: no `HUBSPOT_TOKEN`), so a change is never
+  claimed and then failed for that reason. `reject`, `pending`, `show` and `log` don't need a CRM.
 - **Output:** plain text, or JSON with `--json`. Errors go to stderr with exit code 1.
 
 ## The MCP server (`src/mcp`)
@@ -175,7 +181,7 @@ starts it. Details are in ADR 0017.
   stops writes. If the file names a different CRM from the one the server started with, every
   call fails and asks for a restart.
 - **The agent's name** in the audit log is `--agent`, or else the name its app reports.
-- **Agents can't approve, reject or undo.** Those are people's actions, in the CLI.
+- **Agents can't approve, reject, undo or resolve.** Those are people's actions, in the CLI.
 - **Results:** a plain summary first, then the details as JSON text and as structured content.
   Problems are tool errors with a plain message, never crashes.
 - **stdout carries the protocol**, so the server writes status only to stderr.

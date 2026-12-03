@@ -7,6 +7,13 @@ breaking changes; they're listed under "Changed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- **`dealgate resolve`** settles a change that got stuck because dealgate stopped while writing
+  it. It shows what the CRM has, and you say whether the change was applied. `dealgate pending`
+  warns about stuck changes.
+- The library adds `Gate.inspectStuck`, `Gate.resolve` and `Store.isStuck`.
+
 ## [0.2.0] - 2026-12-03
 
 The rules file can now keep fields, such as personal details, away from agents.
