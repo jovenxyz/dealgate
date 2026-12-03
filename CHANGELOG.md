@@ -9,9 +9,9 @@ breaking changes; they're listed under "Changed" with what to do about them.
 
 ### Added
 
-- **`dealgate resolve`** settles a change that got stuck because dealgate stopped while writing
-  it. It shows what the CRM has, and you say whether the change was applied. `dealgate pending`
-  warns about stuck changes.
+- **`dealgate resolve`** settles a change that may or may not have reached the CRM, because
+  dealgate stopped while writing it or HubSpot never answered. It shows what the CRM has, and you
+  say whether the change was applied. `dealgate pending` warns about these changes.
 - The library adds `Gate.inspectStuck`, `Gate.resolve` and `Store.isStuck`.
 
 ## [0.2.0] - 2026-12-03

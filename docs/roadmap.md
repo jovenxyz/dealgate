@@ -4,10 +4,10 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 14, a command to resolve stuck changes, is in review in
-  [#15](https://github.com/jovenxyz/dealgate/pull/15). The decisions are in
-  [ADR 0023](decisions/0023-resolving-stuck-changes.md).
-- **Next:** once step 14 is merged, choose the next step from the list below.
+- **Now:** step 15, resolving writes HubSpot never answered, is in review. The decisions are in
+  [ADR 0024](decisions/0024-unanswered-writes.md).
+- **Next:** once step 15 is merged, decide whether to release steps 14 and 15 as 0.3.0, then
+  choose the next step from the list below.
 - **Open questions:**
   - Run the live HubSpot test (`test/crm/hubspot.live.test.ts`) against a developer test
     account. It confirms that a service key can hold the write scopes dealgate needs.
@@ -51,7 +51,8 @@ Steps are picked one at a time from the list below.
 | Step | What                                                  | Status       | PR                                                  |
 | ---- | ----------------------------------------------------- | ------------ | --------------------------------------------------- |
 | 13   | Hidden fields: agents can't read, search by or change | ✅ Merged    | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
-| 14   | Resolve changes stuck in `applying`                   | 🔄 In review | [#15](https://github.com/jovenxyz/dealgate/pull/15) |
+| 14   | Resolve changes stuck in `applying`                   | ✅ Merged    | [#15](https://github.com/jovenxyz/dealgate/pull/15) |
+| 15   | Resolve writes HubSpot never answered                 | 🔄 In review |                                                     |
 
 What was decided in each step is in the [ADRs](decisions/README.md).
 
@@ -61,8 +62,6 @@ What was decided in each step is in the [ADRs](decisions/README.md).
 - Shared field names across CRMs (as aliases).
 - Approving from a web page or Slack.
 - A list of readable fields per object, as an alternative to `hidden` (ADR 0022).
-- Let `resolve` settle failed changes too, when HubSpot never answered and the change may have
-  been made (ADR 0023).
 - Per-agent rate limits.
 - A shared team server, with real authentication.
 - Dependabot for pinned actions and dependencies (ADR 0003).

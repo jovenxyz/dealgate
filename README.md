@@ -75,7 +75,7 @@ People review and control changes with the `dealgate` command:
 | `dealgate approve <id>...`         | Approve changes and write them to the CRM                            |
 | `dealgate reject <id>... [--note]` | Reject changes; nothing is written                                   |
 | `dealgate undo <id>...`            | Roll back applied changes                                            |
-| `dealgate resolve <id>`            | Settle a change that got stuck because dealgate stopped partway      |
+| `dealgate resolve <id>`            | Settle a change that may or may not have reached the CRM             |
 | `dealgate log`                     | Show the audit log                                                   |
 | `dealgate mcp [--agent <name>]`    | Run the MCP server that agents connect to                            |
 
@@ -128,7 +128,7 @@ While you try dealgate out, use a free HubSpot developer test account, not your 
 
 How dealgate treats HubSpot:
 
-- **Retries:** reads are retried when HubSpot is busy or has a hiccup. Writes are retried only when HubSpot says "too many requests". After any other failure, the change is marked failed with "check HubSpot before trying again", so a record is never created twice.
+- **Retries:** reads are retried when HubSpot is busy or has a hiccup. Writes are retried only when HubSpot says "too many requests". After any other failure, the change is marked failed with "check HubSpot before trying again", so a record is never created twice. If HubSpot may have made the change anyway, `dealgate resolve` settles it.
 - **Deletes:** deleting a record archives it in HubSpot. Undoing a delete creates a new record, with a new ID, from the fields that can be written. Links to other records, such as a deal's company, aren't restored.
 
 ## Use it from code

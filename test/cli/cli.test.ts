@@ -490,8 +490,10 @@ describe("resolve", () => {
     const result = await dealgate("pending");
 
     expect(result).toMatchObject({ code: 0, stdout: "Nothing is waiting for approval.\n" });
-    expect(result.stderr).toContain("Stuck while being applied for more than 5 minutes");
-    expect(result.stderr).toContain("1   sales-assistant  update deals 301");
+    expect(result.stderr).toContain("dealgate doesn't know whether these changes reached the CRM:");
+    expect(result.stderr).toMatch(
+      /1 +sales-assistant +update deals 301 .*dealgate stopped partway/,
+    );
     expect(result.stderr).toContain('Run "dealgate resolve <id>"');
     expect(JSON.parse((await dealgate("pending", "--json")).stdout)).toEqual([]);
   });
@@ -504,7 +506,7 @@ describe("resolve", () => {
     expect(check).toMatchObject({ code: 0, stderr: "" });
     expect(check.stdout).toBe(
       [
-        "Change 1 got stuck while being applied: update deals 301.",
+        "dealgate doesn't know whether change 1 reached the CRM: update deals 301.",
         "",
         "  Field      Before        Asked for              Now",
         "  dealstage  contractsent  decisionmakerboughtin  decisionmakerboughtin",
@@ -544,6 +546,31 @@ describe("resolve", () => {
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ id: 1, status: "failed" });
     expect((await dealgate("log")).stdout).toMatch(/failed +liam +1 +resolved by hand/);
+  });
+
+  it("settles an approved change when HubSpot's answer was lost", async () => {
+    useProject("hubspot");
+    const hubspot = fakeHubSpot();
+    await propose([moveStage], new HubSpotConnector({ token: fakeToken, fetch: hubspot.fetch }));
+    const losesAnswers: typeof fetch = async (url, init) => {
+      const response = await hubspot.fetch(url, init);
+      if (init?.method === "PATCH") throw new TypeError("fetch failed");
+      return response;
+    };
+
+    extraIo = { env: { HUBSPOT_TOKEN: fakeToken }, fetch: losesAnswers };
+    const approved = await dealgate("approve", "1");
+    expect(approved.code).toBe(1);
+    expect(approved.stderr).toContain(
+      "Change 1 was approved by maya, but may not have been applied",
+    );
+    expect(approved.stderr).toContain('Run "dealgate resolve 1" to check the CRM and settle it.');
+    expect((await dealgate("pending")).stderr).toContain("no clear answer from the CRM");
+
+    expect((await dealgate("resolve", "1")).stdout).toContain("so the change looks applied");
+    expect((await dealgate("resolve", "1", "--applied")).code).toBe(0);
+    expect((await dealgate("pending")).stderr).toBe("");
+    expect((await dealgate("show", "1")).stdout).not.toContain("Error");
   });
 
   it("explains a change that isn't stuck, and flags that don't fit together", async () => {

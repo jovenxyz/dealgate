@@ -122,6 +122,9 @@ ADR 0020 has the reasons.
 never written twice. A change that stays there for 5 minutes is stuck: dealgate stopped partway,
 and a person settles it with `resolve`, as `applied` or `failed`.
 
+A `failed` change can become `applied` the same way, if its write started and the CRM didn't clearly
+refuse it. The audit log's `failed` entry then has `mayBeApplied: true` (ADR 0024).
+
 ## Approve, reject, undo, resolve
 
 - **approve(id, actor):** claims the change (`pending` → `applying`), then reads the record
@@ -137,9 +140,9 @@ and a person settles it with `resolve`, as `applied` or `failed`.
 
   Then `applied` → `undone`, with an `undone` audit entry.
 
-- **resolve(id, actor, resolution):** only for stuck changes (ADR 0023). Records whether the change
-  reached the CRM, as a person says, and writes nothing to the CRM. `inspectStuck(id)` shows what
-  the CRM has, to help them decide.
+- **resolve(id, actor, resolution):** only for stuck changes (`Store.isStuck`; ADRs 0023 and
+  0024). Records whether the change reached the CRM, as a person says, and writes nothing to the
+  CRM. `inspectStuck(id)` shows what the CRM has, to help them decide.
 
 Acting on a change in the wrong status throws `GateError` (`wrong_status`) with a plain message,
 for example "Change 1 is already applied, so it can't be approved."
