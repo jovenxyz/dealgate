@@ -16,4 +16,5 @@ export {
   StoreError,
   type StoreErrorCode,
   type StoreOptions,
+  stuckAfterMinutes,
 } from "./store.js";

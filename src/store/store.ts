@@ -15,7 +15,7 @@ export type ChangeStatus =
   | "pending"
   /**
    * Being written to the CRM right now. Moving a change here claims it, so only one process
-   * writes it. A change left here means a process stopped partway; check the CRM.
+   * writes it. A change left here means a process stopped partway (see `Store.isStuck`).
    */
   | "applying"
   /** Written to the CRM. */
@@ -28,6 +28,12 @@ export type ChangeStatus =
   | "failed"
   /** It was applied, then rolled back. */
   | "undone";
+
+/**
+ * How long a change can be "applying" before it counts as stuck. One write takes far less, even
+ * with HubSpot's retries and timeouts.
+ */
+export const stuckAfterMinutes = 5;
 
 /** Kinds of audit log entries. */
 export type AuditEvent = "proposed" | "approved" | "rejected" | "applied" | "failed" | "undone";
@@ -356,6 +362,12 @@ export class Store {
         ...from,
       );
     return Number(result.changes) === 1;
+  }
+
+  /** True for a change left in "applying" so long that dealgate must have stopped partway. */
+  isStuck(change: StoredChange): boolean {
+    if (change.status !== "applying") return false;
+    return this.#now().getTime() - Date.parse(change.updatedAt) >= stuckAfterMinutes * 60_000;
   }
 
   /** Saves the record as it was before a change was written. Each change gets one copy. */

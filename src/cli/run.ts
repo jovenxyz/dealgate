@@ -6,11 +6,11 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { Command, CommanderError } from "commander";
 import { CrmError } from "../crm/connector.js";
 import { DemoConnector } from "../crm/demo.js";
-import { GateError } from "../gate/gate.js";
+import { GateError, type Resolution } from "../gate/gate.js";
 import { createMcpServer } from "../mcp/server.js";
 import { hiddenFields } from "../policy/hidden.js";
 import { PolicyError } from "../policy/load.js";
-import { StoreError } from "../store/store.js";
+import { StoreError, stuckAfterMinutes } from "../store/store.js";
 import {
   CliError,
   type CliPaths,
@@ -29,6 +29,7 @@ import {
 import {
   describeChange,
   describeStatus,
+  describeStuck,
   formatTime,
   showValue,
   summarizeAudit,
@@ -196,6 +197,16 @@ class Cli {
       .option(...json)
       .action((ids: string[], _options, command: Command) => this.#undo(ids, command));
 
+    sub("resolve")
+      .description("settle a change that got stuck while being applied")
+      .argument("<id>", "change ID")
+      .option("--applied", "the CRM has the change")
+      .option("--record <id>", "with --applied, for a create: the new record's ID")
+      .option("--failed", "the CRM doesn't have the change")
+      .option(...as)
+      .option(...json)
+      .action((id: string, _options, command: Command) => this.#resolve(id, command));
+
     sub("log")
       .description("show the audit log, oldest of the shown entries first")
       .option("--change <id>", "only entries for this change")
@@ -318,6 +329,9 @@ class Cli {
     const store = openStore(paths, this.#io.now);
     try {
       const changes = store.listChanges({ status: "pending", limit: Number.MAX_SAFE_INTEGER });
+      const stuck = store
+        .listChanges({ status: "applying", limit: Number.MAX_SAFE_INTEGER })
+        .filter((change) => store.isStuck(change));
       const agents = new Map<string, string>();
       const agentOf = (requestId: string) => {
         let agent = agents.get(requestId);
@@ -327,6 +341,23 @@ class Cli {
         }
         return agent;
       };
+
+      if (stuck.length > 0) {
+        // On stderr, so --json output stays a list of the changes waiting for approval.
+        const rows = stuck.map((change) => [
+          String(change.id),
+          agentOf(change.requestId),
+          describeChange(change.change, change.recordId),
+          formatTime(change.updatedAt),
+        ]);
+        this.#io.stderr(
+          [
+            `Stuck while being applied for more than ${stuckAfterMinutes} minutes, so dealgate probably stopped partway:`,
+            table(["ID", "Agent", "Change", "Since"], rows, "  "),
+            'Run "dealgate resolve <id>" to check the CRM and settle each one.\n\n',
+          ].join("\n"),
+        );
+      }
 
       if (options.json) {
         this.printJson(changes.map((change) => ({ ...change, agent: agentOf(change.requestId) })));
@@ -530,6 +561,47 @@ class Cli {
         }
       }
       if (options.json) this.printJson(results);
+    } finally {
+      context.close();
+    }
+  }
+
+  async #resolve(idText: string, command: Command): Promise<void> {
+    const { paths, options } = this.#options(command);
+    const id = parseIds([idText])[0] as number;
+    const actor = this.#actor(options);
+    const { applied, failed, record } = command.opts<{
+      applied?: boolean;
+      failed?: boolean;
+      record?: string;
+    }>();
+    if (applied && failed) throw new CliError("Use --applied or --failed, not both.");
+    if (record !== undefined && !applied) throw new CliError("--record only goes with --applied.");
+
+    const context = await openGate(paths, this.#access(), this.#io.now);
+    try {
+      // Marking a change failed doesn't touch the CRM; everything else reads it.
+      if (!failed && context.crmProblem !== undefined) throw new CliError(context.crmProblem);
+
+      if (!applied && !failed) {
+        const check = await context.gate.inspectStuck(id);
+        if (options.json) this.printJson(check);
+        else this.print(describeStuck(check));
+        return;
+      }
+
+      const resolution: Resolution = failed
+        ? { outcome: "failed" }
+        : { outcome: "applied", ...(record === undefined ? {} : { recordId: record }) };
+      const result = await context.gate.resolve(id, actor, resolution);
+      if (options.json) {
+        this.printJson(result);
+        return;
+      }
+      this.print(
+        `Change ${id} marked ${resolution.outcome} by ${actor}: ${describeChange(result.change, result.recordId)}.`,
+      );
+      if (applied) this.print(`Run "dealgate undo ${id}" if you want to roll it back.`);
     } finally {
       context.close();
     }

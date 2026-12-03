@@ -1,5 +1,7 @@
 import type { FieldValue } from "../change.js";
+import type { StuckCheck } from "../gate/gate.js";
 import type { AuditEntry } from "../store/store.js";
+import { describeChange } from "../text.js";
 
 export { describeChange, describeStatus } from "../text.js";
 
@@ -42,10 +44,15 @@ export function summarizeAudit(entry: AuditEntry): string {
       break;
     }
     case "applied":
-      summary = text("recordId") === undefined ? "" : `record ${text("recordId")}`;
+      summary = [
+        details.resolved === true ? "resolved by hand" : "",
+        text("recordId") === undefined ? "" : `record ${text("recordId")}`,
+      ]
+        .filter((part) => part !== "")
+        .join(", ");
       break;
     case "failed":
-      summary = text("error") ?? "";
+      summary = details.resolved === true ? "resolved by hand" : (text("error") ?? "");
       break;
     case "rejected":
       summary = text("note") === undefined ? "" : `note: ${text("note")}`;
@@ -57,6 +64,61 @@ export function summarizeAudit(entry: AuditEntry): string {
       break;
   }
   return summary.length > 80 ? `${summary.slice(0, 77)}...` : summary;
+}
+
+/** What the CRM says about a stuck change, and the commands that settle it. */
+export function describeStuck(check: StuckCheck): string {
+  const lines = [
+    `Change ${check.changeId} got stuck while being applied: ${describeChange(check.change, null)}.`,
+    "",
+  ];
+  if (check.fields.length > 0) {
+    const rows = check.fields.map((f) => [
+      f.field,
+      showValue(f.before),
+      showValue(f.after),
+      showValue(f.current),
+    ]);
+    lines.push(table(["Field", "Before", "Asked for", "Now"], rows, "  "), "");
+  }
+  lines.push(stuckFinding(check), "");
+
+  const command = `dealgate resolve ${check.changeId}`;
+  if (check.started) {
+    const record = check.change.action === "create" ? " --record <record ID>" : "";
+    lines.push(`If the CRM has the change:  ${command} --applied${record}`);
+    lines.push(`If it doesn't:              ${command} --failed`);
+  } else {
+    lines.push(`To settle it:  ${command} --failed`);
+  }
+  return lines.join("\n");
+}
+
+function stuckFinding(check: StuckCheck): string {
+  const { change, looksApplied } = check;
+  if (!check.started) return "dealgate stopped before it started writing, so nothing was changed.";
+
+  switch (change.action) {
+    case "create": {
+      const same = check.matchedOn.join(", ");
+      if (same === "") return `Look in the CRM for the new ${change.object} record.`;
+      return check.similarRecordIds.length === 0
+        ? `dealgate found no ${change.object} record with the same ${same}. The search can miss some, so check the CRM too.`
+        : `Records in ${change.object} with the same ${same}: ${check.similarRecordIds.join(", ")}. Check in the CRM whether one of them is new.`;
+    }
+    case "delete":
+      return looksApplied === "yes"
+        ? "The record is gone from the CRM, so the delete looks applied."
+        : "The record is still in the CRM, so the delete doesn't look applied.";
+    case "update":
+      if (looksApplied === "yes") return "The CRM has the new values, so the change looks applied.";
+      if (looksApplied === "no") {
+        return "The CRM still has the old values, so the change doesn't look applied.";
+      }
+      return check.fields.length === 0
+        ? "The record no longer exists in the CRM."
+        : "The CRM's values don't match the change or what was there before, so someone may have edited the record since. Its history in the CRM can tell.";
+  }
 }
 
 /** Lines up columns with two spaces between them. */

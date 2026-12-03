@@ -10,6 +10,7 @@ import {
   type StoredChange,
   type StoredRequest,
   StoreError,
+  stuckAfterMinutes,
 } from "../store/store.js";
 
 export interface GateOptions {
@@ -79,6 +80,29 @@ export interface UndoResult {
   /** For an undone delete: the new record. The CRM gives it a new ID. */
   recreatedRecordId?: string;
 }
+
+/** What the CRM says about a change that got stuck while being applied. */
+export interface StuckCheck {
+  changeId: number;
+  change: Change;
+  /**
+   * False when dealgate stopped before it started writing, so the change can't have been
+   * applied. For a create there's no way to tell, so it's always true.
+   */
+  started: boolean;
+  /** Whether the change looks applied. A person decides; this is only what the CRM shows. */
+  looksApplied: "yes" | "no" | "unclear";
+  /** For an update: each field's value before, the value asked for, and its value now. */
+  fields: (FieldChange & { current: FieldValue })[];
+  /** For a create: records with the same values in the `matchedOn` fields. */
+  similarRecordIds: string[];
+  matchedOn: string[];
+}
+
+/** A person's answer to "did this stuck change reach the CRM?" */
+export type Resolution =
+  /** It did. A create needs the ID of the record it made, so it can be undone. */
+  { outcome: "applied"; recordId?: string } | { outcome: "failed" };
 
 export type GateErrorCode =
   | "invalid_request"
@@ -315,6 +339,134 @@ export class Gate {
     return result;
   }
 
+  /**
+   * Checks the CRM for a change that got stuck while being applied, so a person can decide
+   * what happened to it. Writes nothing.
+   */
+  async inspectStuck(changeId: number): Promise<StuckCheck> {
+    const stored = this.#requireStuck(changeId);
+    const { change } = stored;
+    const check: StuckCheck = {
+      changeId,
+      change,
+      started: this.#mayHaveWritten(stored),
+      looksApplied: "unclear",
+      fields: [],
+      similarRecordIds: [],
+      matchedOn: [],
+    };
+    if (!check.started) return { ...check, looksApplied: "no" };
+
+    if (change.action === "create") {
+      const where = searchableFields(change.fields);
+      check.matchedOn = Object.keys(where);
+      if (check.matchedOn.length > 0) {
+        const similar = await this.#connector.search(change.object, { where, limit: 10 });
+        check.similarRecordIds = similar.map((record) => record.id);
+      }
+      return check;
+    }
+
+    const names = change.action === "update" ? stored.diff.map((f) => f.field) : [];
+    const record = await this.#connector.get(change.object, change.recordId, names);
+    if (change.action === "delete") {
+      return { ...check, looksApplied: record === undefined ? "yes" : "no" };
+    }
+    if (record === undefined) return check;
+
+    const fields = stored.diff.map((f) => ({ ...f, current: fieldValue(record, f.field) }));
+    const looksApplied = fields.every((f) => sameValue(f.current, f.after))
+      ? "yes"
+      : fields.every((f) => sameValue(f.current, f.before))
+        ? "no"
+        : "unclear";
+    return { ...check, fields, looksApplied };
+  }
+
+  /**
+   * Settles a change that got stuck while being applied, the way a person says it ended. Writes
+   * nothing to the CRM. Refuses "applied" when that can't be true.
+   */
+  async resolve(changeId: number, actor: string, resolution: Resolution): Promise<ChangeResult> {
+    const stored = this.#requireStuck(changeId);
+    const recordId = resolution.outcome === "applied" ? resolution.recordId : undefined;
+    if (resolution.outcome === "applied") await this.#checkApplied(stored, recordId);
+
+    const error =
+      resolution.outcome === "failed"
+        ? "dealgate stopped before this change was finished, and a person confirmed it isn't in the CRM. Send it again, as a new request, if it's still wanted."
+        : undefined;
+    this.#store.transaction(() => {
+      // Check again: someone else may have settled it while we read the CRM.
+      this.#requireStuck(changeId);
+      this.#store.setStatus(changeId, {
+        from: "applying",
+        to: resolution.outcome,
+        ...(recordId === undefined ? {} : { recordId }),
+        ...(error === undefined ? {} : { error }),
+      });
+      this.#store.appendAudit({
+        event: resolution.outcome,
+        actor,
+        requestId: stored.requestId,
+        changeId,
+        details: {
+          resolved: true,
+          ...(recordId === undefined ? {} : { recordId }),
+          ...(error === undefined ? {} : { error }),
+        },
+      });
+    });
+    return changeResult(this.#requireChange(changeId));
+  }
+
+  /** Throws if a stuck change can't have been applied the way a person says it was. */
+  async #checkApplied(stored: StoredChange, recordId: string | undefined): Promise<void> {
+    const { change, id } = stored;
+    if (change.action === "create") {
+      if (recordId === undefined) {
+        throw new GateError(
+          "invalid_request",
+          `Change ${id} creates a ${change.object} record, so marking it applied needs that record's ID (--record). Undo uses it.`,
+        );
+      }
+      if ((await this.#connector.get(change.object, recordId, [])) === undefined) {
+        throw new GateError("record_missing", `There is no ${change.object} record ${recordId}.`);
+      }
+      return;
+    }
+
+    if (recordId !== undefined) {
+      throw new GateError(
+        "invalid_request",
+        `Change ${id} is for ${change.object} record ${change.recordId}. Only creates need a record ID (--record).`,
+      );
+    }
+    if (!this.#mayHaveWritten(stored)) {
+      throw new GateError(
+        "invalid_request",
+        `dealgate stopped before it started writing change ${id}, so it can't have been applied. Mark it failed instead.`,
+      );
+    }
+    if (
+      change.action === "delete" &&
+      (await this.#connector.get(change.object, change.recordId, [])) !== undefined
+    ) {
+      throw new GateError(
+        "invalid_request",
+        `The ${change.object} record ${change.recordId} still exists, so change ${id} can't be marked applied. Mark it failed instead.`,
+      );
+    }
+  }
+
+  /**
+   * Whether a stuck change may have reached the CRM. Updates and deletes save a copy of the
+   * record just before writing, so without one, nothing was written.
+   */
+  #mayHaveWritten(stored: StoredChange): boolean {
+    return stored.change.action === "create" || this.#store.getSnapshot(stored.id) !== undefined;
+  }
+
   async #undoUpdate(
     stored: StoredChange,
     change: Extract<Change, { action: "update" }>,
@@ -428,7 +580,14 @@ export class Gate {
         assertUnchanged(this.#policy, record, stored.diff);
       }
 
-      if (record !== undefined) this.#store.saveSnapshot(id, record);
+      // A person may have resolved this change while it was queued or being read. If so, it's
+      // no longer ours to write. Setting the status again also restarts the "stuck" clock.
+      const claimed = this.#store.transaction(() => {
+        if (!this.#store.setStatus(id, { from: "applying", to: "applying" })) return false;
+        if (record !== undefined) this.#store.saveSnapshot(id, record);
+        return true;
+      });
+      if (!claimed) return;
 
       let recordId: string | undefined;
       if (change.action === "create") {
@@ -478,6 +637,18 @@ export class Gate {
     return change;
   }
 
+  #requireStuck(changeId: number): StoredChange {
+    const change = this.#requireChange(changeId);
+    if (change.status !== "applying") throw this.#wrongStatus(changeId, "resolved");
+    if (!this.#store.isStuck(change)) {
+      throw new GateError(
+        "wrong_status",
+        `dealgate may still be writing change ${changeId}. If it hasn't finished ${stuckAfterMinutes} minutes after it started, try again.`,
+      );
+    }
+    return change;
+  }
+
   #requireRequest(requestId: string): StoredRequest {
     const request = this.#store.getRequest(requestId);
     if (request === undefined) throw new Error(`Request "${requestId}" is missing.`);
@@ -511,6 +682,18 @@ function assertUnchanged(policy: Policy, record: CrmRecord, diff: readonly Field
   throw new GateError(
     "edited_since",
     `The record changed after this change was proposed: ${details}. Nothing was written. Ask the agent to try again if the change is still wanted.`,
+  );
+}
+
+/**
+ * Fields to find a created record by: the first few with text values. CRMs search dates by
+ * their own formats, and too many fields would miss a record someone has edited since.
+ */
+function searchableFields(fields: Record<string, FieldValue>): Record<string, FieldValue> {
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => typeof value === "string" && !/^\d{4}-\d{2}-\d{2}/.test(value))
+      .slice(0, 3),
   );
 }
 
