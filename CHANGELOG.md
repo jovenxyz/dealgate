@@ -7,11 +7,16 @@ breaking changes; they're listed under "Changed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+You can now settle changes when dealgate doesn't know whether they reached the CRM.
+
 ### Added
 
 - **`dealgate resolve`** settles a change that may or may not have reached the CRM, because
   dealgate stopped while writing it or HubSpot never answered. It shows what the CRM has, and you
-  say whether the change was applied. `dealgate pending` warns about these changes.
+  say whether the change was applied. `dealgate pending` warns about these changes. (Changes that
+  HubSpot never answered in 0.2.0 or earlier can't be settled this way.)
 - The library adds `Gate.inspectStuck`, `Gate.resolve` and `Store.isStuck`.
 
 ## [0.2.0] - 2026-12-03
@@ -61,6 +66,7 @@ dealgate, and a person approves, rejects or undoes what it does.
 - **Library:** the same pieces (`Gate`, `Store`, `parsePolicy`, the connectors and
   `createMcpServer`) for use from TypeScript or JavaScript.
 
-[Unreleased]: https://github.com/jovenxyz/dealgate/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/jovenxyz/dealgate/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/jovenxyz/dealgate/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/jovenxyz/dealgate/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jovenxyz/dealgate/releases/tag/v0.1.0
