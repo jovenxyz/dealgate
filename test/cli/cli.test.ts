@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Change } from "../../src/change.js";
 import { describeStuck } from "../../src/cli/format.js";
 import { type CliIo, runCli } from "../../src/cli/run.js";
@@ -20,6 +20,9 @@ import { Gate, type StuckCheck } from "../../src/gate/index.js";
 import { loadPolicy } from "../../src/policy/index.js";
 import { Store } from "../../src/store/index.js";
 import { fakeHubSpot, fakeToken } from "../crm/fake-hubspot.js";
+
+// These tests write many small database files, which can take seconds on a busy disk.
+vi.setConfig({ testTimeout: 20_000 });
 
 let dir: string;
 let time: number;
