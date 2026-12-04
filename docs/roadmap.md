@@ -4,10 +4,10 @@ The living status of dealgate. Update it in every pull request that finishes or 
 
 ## Now / Next
 
-- **Now:** step 15, resolving writes HubSpot never answered, is in review. The decisions are in
-  [ADR 0024](decisions/0024-unanswered-writes.md).
-- **Next:** once step 15 is merged, decide whether to release steps 14 and 15 as 0.3.0, then
-  choose the next step from the list below.
+- **Now:** the 0.3.0 release (steps 14 and 15) is in review in
+  [#17](https://github.com/jovenxyz/dealgate/pull/17).
+- **Next:** once it's merged, the maintainer publishes 0.3.0 to npm, then it gets a tag and a
+  GitHub release ([releasing.md](releasing.md)). Then choose the next step from the list below.
 - **Open questions:**
   - Run the live HubSpot test (`test/crm/hubspot.live.test.ts`) against a developer test
     account. It confirms that a service key can hold the write scopes dealgate needs.
@@ -48,11 +48,11 @@ held, approved and undone. That flow is also the README demo.
 
 Steps are picked one at a time from the list below.
 
-| Step | What                                                  | Status       | PR                                                  |
-| ---- | ----------------------------------------------------- | ------------ | --------------------------------------------------- |
-| 13   | Hidden fields: agents can't read, search by or change | ✅ Merged    | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
-| 14   | Resolve changes stuck in `applying`                   | ✅ Merged    | [#15](https://github.com/jovenxyz/dealgate/pull/15) |
-| 15   | Resolve writes HubSpot never answered                 | 🔄 In review |                                                     |
+| Step | What                                                  | Status    | PR                                                  |
+| ---- | ----------------------------------------------------- | --------- | --------------------------------------------------- |
+| 13   | Hidden fields: agents can't read, search by or change | ✅ Merged | [#13](https://github.com/jovenxyz/dealgate/pull/13) |
+| 14   | Resolve changes stuck in `applying`                   | ✅ Merged | [#15](https://github.com/jovenxyz/dealgate/pull/15) |
+| 15   | Resolve writes HubSpot never answered                 | ✅ Merged | [#16](https://github.com/jovenxyz/dealgate/pull/16) |
 
 What was decided in each step is in the [ADRs](decisions/README.md).
 
